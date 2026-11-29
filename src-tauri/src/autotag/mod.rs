@@ -23,11 +23,12 @@ use tracing::{info, warn};
 use crate::error::AppResult;
 use crate::sources::musicbrainz::AlbumRelease;
 use crate::sources::Sources;
-use crate::state::{Confidence, ExistingTags, TrackMetadata, TrackRequest};
+use crate::state::{Confidence, ExistingTags, Identification, MatchCandidate, TrackMetadata, TrackRequest, Verdict};
 use crate::text::{lead_artist, split_version, tokens};
+use track::Ranked;
 
-/// Extra MusicBrainz versions shown after Deezer's results.
-const MAX_EXTRA_RESULTS: usize = 5;
+/// Catalogue entries offered when identifying a file.
+const MAX_CANDIDATES: usize = 8;
 
 /// Metadata to tag a picked search result with: MusicBrainz when it knows the
 /// recording, otherwise Deezer's full track details. Never fails: the search
@@ -57,18 +58,82 @@ pub async fn resolve(sources: &Sources, request: &TrackRequest) -> TrackMetadata
 /// The search result that is the same recording as `hint`, from Deezer or,
 /// for tracks Deezer lacks, MusicBrainz.
 pub async fn find_track(sources: &Sources, hint: &TrackHint) -> AppResult<Option<(TrackRequest, Confidence)>> {
-    let results = sources.deezer.search(&hint.query()).await?;
-    if let Some((index, confidence)) = track::best_match(&results, hint) {
-        return Ok(Some((results[index].clone(), confidence)));
-    }
-    let recordings = sources.musicbrainz.search_recordings(&hint.title, lead_artist(&hint.artist)).await?;
-    let results: Vec<TrackRequest> = recordings.iter().map(release::request_for).collect();
-    Ok(track::best_match(&results, hint).map(|(index, confidence)| (results[index].clone(), confidence)))
+    let found = identify(sources, hint).await?;
+    Ok(found.candidates.into_iter().next().map(|c| (c.request, c.confidence)))
 }
 
-/// Search results for typed text: Deezer's, then MusicBrainz versions Deezer
-/// doesn't have. The user picks between them.
-pub async fn search(sources: &Sources, query: &str) -> AppResult<Vec<TrackRequest>> {
+/// The catalogue entries `hint` could be, best first: Deezer's, and
+/// MusicBrainz's unless Deezer is sure. Titles must match, version and all,
+/// so a bootleg or an unreleased edit comes to `Verdict::Unknown` rather
+/// than the original.
+pub async fn identify(sources: &Sources, hint: &TrackHint) -> AppResult<Identification> {
+    if hint.title.trim().is_empty() {
+        return Ok(Identification::default());
+    }
+    // Either catalogue alone will do: one failing doesn't fail identifying.
+    let deezer = match sources.deezer.search(&hint.query()).await {
+        Ok(results) => Some(results),
+        Err(e) => {
+            warn!("Deezer search failed for {}: {e}", hint.title);
+            None
+        }
+    };
+    let mut found: Vec<(Ranked, TrackRequest)> = match &deezer {
+        Some(results) => track::ranked_matches(results, hint).into_iter().map(|m| ranked(m, results, 0)).collect(),
+        None => Vec::new(),
+    };
+    let deezer_sure = found.first().is_some_and(|(m, _)| m.confidence == Confidence::High);
+    if !deezer_sure {
+        let recordings = match sources.musicbrainz.search_recordings(&hint.title, lead_artist(&hint.artist)).await {
+            Ok(recordings) => recordings,
+            Err(e) if deezer.is_some() => {
+                warn!("MusicBrainz search failed for {}: {e}", hint.title);
+                Vec::new()
+            }
+            Err(e) => return Err(e),
+        };
+        let results: Vec<TrackRequest> = recordings.iter().map(release::request_for).collect();
+        // After Deezer's, so Deezer's win ties.
+        for (m, request) in track::ranked_matches(&results, hint).into_iter().map(|m| ranked(m, &results, 1000)) {
+            if !found.iter().any(|(_, r)| same_track(r, &request)) {
+                found.push((m, request));
+            }
+        }
+    }
+    found.sort_by_key(|(m, _)| m.order());
+    found.truncate(MAX_CANDIDATES);
+    let verdict = match found.first() {
+        Some((m, _)) if m.confidence == Confidence::High => Verdict::Sure,
+        Some(_) => Verdict::Ambiguous,
+        None => Verdict::Unknown,
+    };
+    let candidates = found
+        .into_iter()
+        .map(|(m, request)| MatchCandidate { request, confidence: m.confidence, length_diff_secs: m.length_diff })
+        .collect();
+    Ok(Identification { verdict, candidates })
+}
+
+/// A ranked result with its request, its index moved past `offset` so
+/// results from different searches keep their order.
+fn ranked(mut m: Ranked, results: &[TrackRequest], offset: usize) -> (Ranked, TrackRequest) {
+    let request = results[m.index].clone();
+    m.index += offset;
+    (m, request)
+}
+
+/// Catalogue metadata for a file, keeping the file's own length: the
+/// catalogue's may be of another master.
+pub async fn metadata_with_file(sources: &Sources, request: &TrackRequest, own: &TrackMetadata) -> TrackMetadata {
+    let mut meta = resolve(sources, request).await;
+    meta.duration_ms = own.duration_ms.or(meta.duration_ms);
+    meta
+}
+
+/// Catalogue entries for typed text: Deezer's, then MusicBrainz versions
+/// Deezer doesn't have. For choosing which catalogue track a playlist entry
+/// is; searching for something to download searches Soulseek instead.
+pub async fn search_catalogue(sources: &Sources, query: &str) -> AppResult<Vec<TrackRequest>> {
     let (deezer, musicbrainz) = tokio::join!(sources.deezer.search(query), sources.musicbrainz.search_text(query));
     let mut results = deezer?;
     let recordings = musicbrainz.unwrap_or_else(|e| {
@@ -84,7 +149,7 @@ pub async fn search(sources: &Sources, query: &str) -> AppResult<Vec<TrackReques
         let typed = |text: &str| tokens(text).iter().all(|w| query_words.contains(w));
         let relevant = typed(lead_artist(&candidate.artist)) && typed(&split_version(&candidate.title).0);
         let seen = results.iter().chain(&extras).any(|r| same_track(r, &candidate));
-        if relevant && !seen && extras.len() < MAX_EXTRA_RESULTS {
+        if relevant && !seen && extras.len() < MAX_CANDIDATES {
             extras.push(candidate);
         }
     }
@@ -107,6 +172,8 @@ pub struct Identified {
     pub confidence: Confidence,
     /// The search result it was matched through, if any.
     pub request: Option<TrackRequest>,
+    /// The catalogue entries it might be, best first: `request` is the first.
+    pub candidates: Vec<MatchCandidate>,
 }
 
 /// Identifies one file: by its MusicBrainz or ISRC tags when present,
@@ -119,16 +186,18 @@ pub async fn identify_file(
 ) -> AppResult<Option<Identified>> {
     let hint = hint_from_file(tags, relative_path, duration_secs).unwrap_or_default();
     if let Some(metadata) = lookup(sources, &hint, tags.mb_recording_id.as_deref()).await? {
-        return Ok(Some(Identified { metadata, confidence: Confidence::High, request: None }));
+        return Ok(Some(Identified { metadata, confidence: Confidence::High, request: None, candidates: Vec::new() }));
     }
     if hint.title.is_empty() {
         return Ok(None);
     }
-    let Some((request, confidence)) = find_track(sources, &hint).await? else {
+    let found = identify(sources, &hint).await?;
+    let Some(best) = found.candidates.first() else {
         return Ok(None);
     };
+    let (request, confidence) = (best.request.clone(), best.confidence);
     let metadata = resolve(sources, &request).await;
-    Ok(Some(Identified { metadata, confidence, request: Some(request) }))
+    Ok(Some(Identified { metadata, confidence, request: Some(request), candidates: found.candidates }))
 }
 
 /// The genres MusicBrainz has for a file's recording, the likeliest first.
@@ -277,19 +346,33 @@ fn same_track(a: &TrackRequest, b: &TrackRequest) -> bool {
 mod live_tests {
     use super::*;
 
-    /// Hits Deezer and MusicBrainz. Run with `cargo test -- --ignored live_search --nocapture`.
+    /// Hits Deezer and MusicBrainz. Run with `cargo test -- --ignored live_identify --nocapture`.
     #[tokio::test]
     #[ignore]
-    async fn live_search() {
+    async fn live_identify() {
         let sources = Sources::new();
-        for query in ["hundred waters wave to anchor", "daft punk one more time", "sophie immaterial"] {
-            let results = search(&sources, query).await.unwrap();
-            println!("== {query}");
-            for r in &results {
-                let source = if r.deezer_id.is_some() { "deezer" } else { "mb" };
-                println!("  {source:6} {} - {} ({}, {}s)", r.artist, r.title, r.album, r.duration_secs);
+        let hint = |artist: &str, title: &str, secs| TrackHint {
+            artist: artist.into(),
+            title: title.into(),
+            duration_secs: Some(secs),
+            ..Default::default()
+        };
+        let cases = [
+            (hint("Daft Punk", "One More Time", 320), Verdict::Sure),
+            (hint("Hundred Waters", "Wave to Anchor", 279), Verdict::Sure),
+            (hint("Fisher", "Losing It (Totally Made Up Bootleg)", 361), Verdict::Unknown),
+        ];
+        for (hint, expected) in cases {
+            let found = identify(&sources, &hint).await.unwrap();
+            println!("== {} - {}: {:?}", hint.artist, hint.title, found.verdict);
+            for c in &found.candidates {
+                let source = if c.request.deezer_id.is_some() { "deezer" } else { "mb" };
+                println!(
+                    "  {source:6} {:?} {} - {} ({})",
+                    c.confidence, c.request.artist, c.request.title, c.request.album
+                );
             }
-            assert!(!results.is_empty());
+            assert_eq!(found.verdict, expected);
         }
     }
 

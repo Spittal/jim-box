@@ -24,6 +24,8 @@ const SEARCH_RESPONSE_LIMIT: usize = 200;
 /// to drop searches from clients that send them in bursts.
 const SEARCH_GAP: Duration = Duration::from_secs(2);
 const SEARCH_POLL: Duration = Duration::from_millis(500);
+/// How often a search being watched hands on what has arrived.
+const UPDATE_EVERY: Duration = Duration::from_millis(1500);
 
 pub struct SoulseekClient {
     /// There until dropped.
@@ -72,6 +74,17 @@ impl SoulseekClient {
 
     /// Runs a network-wide search and returns every peer's answer.
     pub async fn search(self: &Arc<Self>, text: &str) -> AppResult<Vec<SearchResponse>> {
+        self.search_with_updates(text, |_| {}).await
+    }
+
+    /// Runs a network-wide search, handing `update` every answer so far
+    /// each time more arrive (at most every `UPDATE_EVERY`), and returns
+    /// them all at the end. Dropping the future stops the search.
+    pub async fn search_with_updates(
+        self: &Arc<Self>,
+        text: &str,
+        mut update: impl FnMut(Vec<SearchResponse>) + Send,
+    ) -> AppResult<Vec<SearchResponse>> {
         let _claim = SearchClaim::take(self, text).await;
         {
             let mut last = self.last_search.lock().await;
@@ -89,6 +102,8 @@ impl SoulseekClient {
         let started = Instant::now();
         let mut answered = 0;
         let mut last_answer = started;
+        let mut reported = 0;
+        let mut reported_at = started;
         loop {
             tokio::time::sleep(SEARCH_POLL).await;
             self.check_live()?;
@@ -103,9 +118,17 @@ impl SoulseekClient {
             {
                 break;
             }
+            if answered != reported && reported_at.elapsed() >= UPDATE_EVERY {
+                reported = answered;
+                reported_at = Instant::now();
+                update(self.results(text).await?);
+            }
         }
+        self.results(text).await
+    }
 
-        // Copies every file of every answer.
+    /// Every answer to a search so far. Copies every file of every answer.
+    async fn results(self: &Arc<Self>, text: &str) -> AppResult<Vec<SearchResponse>> {
         let (client, query) = (self.clone(), text.to_string());
         let results = blocking(move || client.inner().get_search_results(&query)).await?;
         Ok(results.into_iter().map(SearchResponse::from).collect())

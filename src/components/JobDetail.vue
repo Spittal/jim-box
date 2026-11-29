@@ -7,6 +7,10 @@ import CandidateTable from '@/components/CandidateTable.vue';
 import YoutubeMatchTable from '@/components/YoutubeMatchTable.vue';
 import JobStatusBadge from '@/components/JobStatusBadge.vue';
 import { isActive, useJobsStore } from '@/stores/jobs';
+import { useBrowseStore } from '@/stores/browse';
+import { useLibraryStore } from '@/stores/library';
+import { useUiStore } from '@/stores/ui';
+import { invoke } from '@tauri-apps/api/core';
 import { useSettingsStore } from '@/stores/settings';
 import { BUY_KIND_LABELS, useBuyLinks } from '@/composables/useBuyLinks';
 import { basename, formatBytes, formatSpeed } from '@/composables/useFormat';
@@ -59,6 +63,29 @@ const buyQuery = computed(() => ({
   mbReleaseGroupId: meta.value?.mbReleaseGroupId ?? null,
 }));
 const { links, loading: linksLoading } = useBuyLinks(buyQuery);
+
+/** Picked from search results: downloaded as found, then identified. */
+const picked = computed(() => props.job.origin !== 'catalogue');
+const identification = computed(() => props.job.identification);
+/** The catalogue entry a picked track was tagged as, when identifying was sure. */
+const matchedAs = computed(() =>
+  identification.value?.verdict === 'sure' ? (identification.value.candidates[0]?.request ?? null) : null,
+);
+// A store has nothing to sell for a bootleg.
+const showBuy = computed(() => !picked.value || matchedAs.value !== null);
+
+const browse = useBrowseStore();
+const library = useLibraryStore();
+const ui = useUiStore();
+/** Identifies the track it became and shows it, with its choices, beside the list. */
+async function chooseMatch() {
+  await run(async () => {
+    const trackId = await invoke<string>('identify_download', { id: props.job.id });
+    browse.selectTracks([trackId]);
+    ui.downloads = false;
+  });
+}
+const identifyBusy = computed(() => library.busy);
 
 const albumLine = computed(() => {
   const m = meta.value;
@@ -116,7 +143,7 @@ async function remove() {
               class="rounded bg-accent px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover"
               @click="run(() => jobsStore.retry(job.id))"
             >
-              Search again
+              {{ picked ? 'Try again' : 'Search again' }}
             </button>
             <button
               v-else
@@ -124,7 +151,9 @@ async function remove() {
               :title="
                 job.alreadyInLibrary
                   ? 'Download it anyway and replace the file in your library'
-                  : 'Search again and replace this file, e.g. if it is the wrong song'
+                  : picked
+                    ? 'Download it again from the same copies and replace this file'
+                    : 'Search again and replace this file, e.g. if it is the wrong song'
               "
               @click="run(() => jobsStore.redownload(job.id))"
             >
@@ -198,8 +227,45 @@ async function remove() {
       </p>
     </div>
 
+    <!-- Identify: a picked track is matched to a catalogue once downloaded. -->
+    <div v-if="picked && identification" class="flex flex-col gap-1.5">
+      <h3 class="section-label">Identified</h3>
+      <p v-if="matchedAs" class="text-xs text-text-muted">
+        Matched to {{ matchedAs.deezerId !== null ? 'Deezer' : 'MusicBrainz' }}:
+        <span class="text-text-secondary">{{ matchedAs.artist }} – {{ matchedAs.title }}</span>
+        <template v-if="matchedAs.album"> ({{ matchedAs.album }})</template>, and tagged from
+        <button
+          v-if="meta?.mbRecordingId"
+          class="text-accent hover:text-accent-hover"
+          @click="run(() => openUrl(`https://musicbrainz.org/recording/${meta!.mbRecordingId}`))"
+        >
+          MusicBrainz
+        </button>
+        <template v-else>its data</template>.
+      </p>
+      <p v-else-if="identification.verdict === 'ambiguous'" class="text-xs text-text-muted">
+        It could be one of {{ identification.candidates.length }} catalogue
+        {{ identification.candidates.length === 1 ? 'track' : 'tracks' }}, so it was tagged from the file itself.
+        Choose which it is, or none of them.
+      </p>
+      <p v-else class="text-xs text-text-muted">
+        Not in Deezer or MusicBrainz (as with most bootlegs and edits), so it was tagged from the file itself.
+      </p>
+      <button
+        v-if="job.status === 'completed' && !matchedAs"
+        class="self-start rounded bg-surface-2 px-3 py-1 text-xs transition-colors hover:bg-surface-3 disabled:opacity-50"
+        :disabled="identifyBusy"
+        :title="identification.verdict === 'ambiguous'
+          ? 'Show its possible matches beside the collection, to choose one'
+          : 'Show its tags beside the collection, to correct them'"
+        @click="chooseMatch"
+      >
+        {{ identification.verdict === 'ambiguous' ? 'Choose its match' : 'Correct its tags' }}
+      </button>
+    </div>
+
     <!-- Metadata source -->
-    <div v-if="meta" class="flex flex-col gap-1">
+    <div v-else-if="meta && !picked" class="flex flex-col gap-1">
       <h3 class="section-label">Metadata</h3>
       <p class="text-xs text-text-muted">
         <template v-if="meta.mbRecordingId">
@@ -216,7 +282,7 @@ async function remove() {
     </div>
 
     <!-- Buy -->
-    <div v-if="links.length || linksLoading" class="flex flex-col gap-1.5">
+    <div v-if="showBuy && (links.length || linksLoading)" class="flex flex-col gap-1.5">
       <h3 class="section-label">
         {{ job.status === 'notFound' ? 'Buy a lossless copy' : 'Buy' }}
       </h3>

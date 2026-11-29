@@ -13,9 +13,10 @@ use super::ranking::{version_context, MAX_LENGTH_DIFF_SECS, VERSION_WORDS};
 use super::JobStore;
 use crate::autotag;
 use crate::error::{AppError, AppResult};
+use crate::library::TagMode;
 use crate::sources::youtube::{YoutubeTrack, YtDlp};
 use crate::sources::Sources;
-use crate::state::{JobSource, JobStatus, SettingsState, TrackMetadata, TransferProgress, YoutubeMatch};
+use crate::state::{JobOrigin, JobSource, JobStatus, SettingsState, TrackMetadata, TransferProgress, YoutubeMatch};
 use crate::text::{normalize, primary_artist, split_version, strip_noise, tokens, version_words};
 
 /// Songs to consider from each search.
@@ -70,6 +71,9 @@ pub async fn start(app: &AppHandle, id: Uuid, index: Option<usize>) -> AppResult
     let task_app = app.clone();
     store.spawn(id, async move {
         let result = async {
+            if task_app.state::<JobStore>().get(id)?.origin == JobOrigin::Youtube {
+                return super::picked::run(&task_app, id, index).await;
+            }
             let meta = identify(&task_app, id).await?;
             match index {
                 Some(index) => attempt(&task_app, id, index, &meta).await,
@@ -170,11 +174,24 @@ async fn find(app: &AppHandle, id: Uuid, meta: &TrackMetadata) -> AppResult<Resu
     Ok(if count == 0 { Err(no_match_message(&rejected)) } else { Ok(count) })
 }
 
-/// Downloads the match at `index`, then tags and files it. Marks the match
-/// as failed on error, so the UI can show which were tried.
+/// Downloads the match at `index`, then tags and files it.
 async fn attempt(app: &AppHandle, id: Uuid, index: usize, meta: &TrackMetadata) -> AppResult<()> {
-    let result = download(app, id, index, meta).await;
+    download(app, id, index, meta).await
+}
+
+async fn download(app: &AppHandle, id: Uuid, index: usize, meta: &TrackMetadata) -> AppResult<()> {
+    let path = fetch(app, id, index).await?;
+    let done = complete(app, id, path, meta.clone(), None, TagMode::Replace, |_| {}).await;
+    clear_staging(app, id);
+    done
+}
+
+/// Downloads the match at `index` into the job's staging folder, noting
+/// its bitrate on the job. Marks the match as failed on error.
+pub(super) async fn fetch(app: &AppHandle, id: Uuid, index: usize) -> AppResult<PathBuf> {
+    let result = fetch_match(app, id, index).await;
     if result.is_err() {
+        clear_staging(app, id);
         let _ = app.state::<JobStore>().update(app, id, |j| {
             if let Some(m) = j.youtube_matches.get_mut(index) {
                 m.failed = true;
@@ -185,7 +202,7 @@ async fn attempt(app: &AppHandle, id: Uuid, index: usize, meta: &TrackMetadata) 
     result
 }
 
-async fn download(app: &AppHandle, id: Uuid, index: usize, meta: &TrackMetadata) -> AppResult<()> {
+async fn fetch_match(app: &AppHandle, id: Uuid, index: usize) -> AppResult<PathBuf> {
     let store = app.state::<JobStore>();
     let settings = app.state::<SettingsState>().snapshot();
     let ytdlp = YtDlp::locate(settings.youtube_cookies_browser.clone())?;
@@ -214,26 +231,23 @@ async fn download(app: &AppHandle, id: Uuid, index: usize, meta: &TrackMetadata)
                 TransferProgress { bytes_transferred: p.bytes, size: p.total, speed: p.speed, place_in_queue: None };
             let _ = store.set_progress(app, id, Some(progress));
         })
-        .await;
-    let downloaded = match downloaded {
-        Ok(d) => d,
-        Err(e) => {
-            let _ = std::fs::remove_dir_all(&staging);
-            return Err(e);
-        }
-    };
+        .await?;
     info!("Job {id}: got format {} at {:?} kbps", downloaded.format_id, downloaded.kbps);
-
     let (kbps, cookies_error) = (downloaded.kbps, downloaded.cookies_error);
-    let done = complete(app, id, downloaded.path, meta.clone(), None, move |j| {
+    store.update(app, id, |j| {
         if let Some(yt) = j.youtube.as_mut() {
             yt.bit_rate = kbps;
             yt.cookies_error = cookies_error;
         }
-    })
-    .await;
-    let _ = std::fs::remove_dir_all(&staging);
-    done
+    })?;
+    Ok(downloaded.path)
+}
+
+/// Empties a job's YouTube staging folder of whatever a download left there.
+pub(super) fn clear_staging(app: &AppHandle, id: Uuid) {
+    if let Ok(dir) = staging_dir(app, id) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 fn staging_dir(app: &AppHandle, id: Uuid) -> AppResult<PathBuf> {

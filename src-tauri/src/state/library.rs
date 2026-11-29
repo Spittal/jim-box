@@ -69,6 +69,46 @@ pub enum Confidence {
     Medium,
 }
 
+/// A catalogue entry a file might be: one of the choices identifying offers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchCandidate {
+    /// The Deezer or MusicBrainz search result.
+    pub request: TrackRequest,
+    pub confidence: Confidence,
+    /// How far its length is from the file's, when both are known.
+    pub length_diff_secs: Option<u32>,
+}
+
+/// What identifying a file came to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Verdict {
+    /// The first candidate is the file: same title, artist and length.
+    Sure,
+    /// Some candidates could be; the user picks.
+    Ambiguous,
+    /// No catalogue has it.
+    #[default]
+    Unknown,
+}
+
+/// The catalogue entries a file might be, best first, and whether the
+/// first is sure.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Identification {
+    pub verdict: Verdict,
+    pub candidates: Vec<MatchCandidate>,
+}
+
+impl Identification {
+    /// The candidate to use without asking.
+    pub fn sure(&self) -> Option<&MatchCandidate> {
+        self.candidates.first().filter(|_| self.verdict == Verdict::Sure)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ItemStatus {
@@ -112,6 +152,17 @@ pub struct Proposal {
     /// Set when the file was matched as part of its album.
     #[serde(default)]
     pub album: Option<AlbumProposal>,
+    /// The catalogue entries the file might be, best first, to choose
+    /// between. Empty when it was matched by its IDs or its album.
+    #[serde(default)]
+    pub candidates: Vec<MatchCandidate>,
+    /// Which candidate `metadata` comes from.
+    #[serde(default)]
+    pub chosen: Option<usize>,
+    /// Whether `metadata` comes from a catalogue. When not, it's the
+    /// file's own tags, for the user to correct.
+    #[serde(default)]
+    pub catalogue: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

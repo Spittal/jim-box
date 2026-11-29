@@ -14,6 +14,7 @@ mod playlist;
 mod process;
 mod rekordbox;
 mod rename;
+mod search;
 mod secrets;
 mod soulseek;
 mod sources;
@@ -78,6 +79,7 @@ pub fn run() {
             app.manage(usb::Exports::default());
             soulseek::raise_open_file_limit();
             app.manage(Soulseek::new());
+            app.manage(search::Searches::default());
 
             // Without it, closing the window quits the app instead of hiding it.
             #[cfg(not(target_os = "macos"))]
@@ -118,7 +120,12 @@ pub fn run() {
             commands::settings::set_soulseek_credentials,
             commands::soulseek::get_soulseek_status,
             commands::soulseek::reconnect_soulseek,
-            commands::search::search_tracks,
+            commands::search::search_start,
+            commands::search::search_stop,
+            commands::search::search_youtube,
+            commands::search::search_catalogue,
+            commands::jobs::start_found_job,
+            commands::jobs::start_youtube_found_job,
             commands::search::track_preview,
             commands::stores::find_buy_links,
             commands::jobs::list_jobs,
@@ -137,6 +144,9 @@ pub fn run() {
             commands::library::library_cover_art,
             commands::library::library_cover_thumb,
             commands::library::redownload_track,
+            commands::library::identify_download,
+            commands::library::choose_library_match,
+            commands::library::edit_library_proposal,
             commands::library::apply_library_matches,
             commands::library::cancel_library_task,
             commands::library::dismiss_library_items,

@@ -12,8 +12,8 @@ import { useUiStore } from '@/stores/ui';
 import { useUsbStore } from '@/stores/usb';
 
 /**
- * The bar under the collection. Its box looks for tracks online, to add to
- * the collection and the playlist that's open. The rest says what is going
+ * The bar under the collection. Its box searches Soulseek for tracks, to add
+ * to the collection and the playlist that's open. The rest says what is going
  * on in the background.
  */
 const browse = useBrowseStore();
@@ -49,6 +49,13 @@ function escape() {
 
 /** Where what's found goes: said in the field, as it's part of what the search is for. */
 const destination = computed(() => targetPlaylist.value?.name ?? 'Collection');
+
+/** Says where a search looks, as the results' toggles set it. */
+const placeholder = computed(() => {
+  const { soulseek, youtube } = searchStore.sources;
+  const where = soulseek && youtube ? 'Soulseek and YouTube Music' : soulseek ? 'Soulseek' : 'YouTube Music';
+  return `Search ${where}: artist, title, bootleg, edit…`;
+});
 
 // --- What's going on --------------------------------------------------------
 
@@ -114,11 +121,11 @@ const chipClass =
     <form class="flex min-w-0 flex-1 items-center gap-2" @submit.prevent="submit">
       <label
         class="relative flex min-w-0 flex-1 items-center overflow-hidden rounded border border-border bg-surface-0 focus-within:border-accent"
-        :aria-busy="searchStore.loading"
+        :aria-busy="searchStore.busy"
       >
         <!-- Searching: a spinner where the text starts, and a line moving along the field's foot. -->
         <svg
-          v-if="searchStore.loading"
+          v-if="searchStore.busy"
           class="ml-2.5 size-3.5 shrink-0 animate-spin text-accent motion-reduce:animate-none"
           viewBox="0 0 16 16"
           fill="none"
@@ -127,7 +134,7 @@ const chipClass =
           <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-opacity="0.25" stroke-width="2" />
           <path d="M14 8a6 6 0 0 0-6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
-        <span v-if="searchStore.loading" class="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" aria-hidden="true">
+        <span v-if="searchStore.busy" class="absolute inset-x-0 bottom-0 h-0.5 overflow-hidden" aria-hidden="true">
           <span class="block h-full w-1/5 animate-row-busy bg-accent motion-reduce:w-full motion-reduce:animate-none motion-reduce:opacity-50" />
         </span>
         <input
@@ -136,9 +143,9 @@ const chipClass =
           v-model="search"
           type="search"
           spellcheck="false"
-          placeholder="Find tracks online"
+          :placeholder="placeholder"
           class="min-w-0 flex-1 bg-transparent py-1.5 text-sm outline-none placeholder:text-text-muted"
-          :class="searchStore.loading ? 'pr-3 pl-2' : 'px-3'"
+          :class="searchStore.busy ? 'pr-3 pl-2' : 'px-3'"
           @keydown.esc.prevent="escape"
         />
         <span
@@ -151,20 +158,20 @@ const chipClass =
         </span>
       </label>
       <button
-        v-if="searchStore.loading"
+        v-if="searchStore.busy"
         type="button"
         class="shrink-0 rounded bg-surface-2 px-3 py-1.5 text-xs font-medium text-text-primary transition-colors hover:bg-surface-3"
-        :title="`Stop searching for “${searchStore.asked}” (Esc)`"
+        :title="`Stop searching for “${searchStore.asked}”, keeping what's been found (Esc)`"
         @click="searchStore.cancel()"
       >
-        Cancel
+        Stop
       </button>
       <button
         v-else
         type="submit"
         :disabled="!text"
         class="shrink-0 rounded bg-accent px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover disabled:opacity-50"
-        title="Look for this on Deezer and MusicBrainz, to add to your collection"
+        :title="`${placeholder.split(':')[0]} for this. Whatever you download is matched to Deezer or MusicBrainz afterwards, if they have it`"
       >
         Find online
       </button>

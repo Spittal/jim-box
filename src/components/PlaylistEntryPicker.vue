@@ -4,7 +4,7 @@ import TrackSummary from '@/components/TrackSummary.vue';
 import { useBrowseStore } from '@/stores/browse';
 import { useJobsStore } from '@/stores/jobs';
 import { usePlaylistStore } from '@/stores/playlist';
-import { useSearchStore } from '@/stores/search';
+import { invoke } from '@tauri-apps/api/core';
 import { formatDuration } from '@/composables/useFormat';
 import type { MissingEntry } from '@/types/playlist';
 import { trackKey, type TrackRequest } from '@/types/track';
@@ -15,7 +15,6 @@ const props = defineProps<{ entry: MissingEntry }>();
 const browse = useBrowseStore();
 const jobsStore = useJobsStore();
 const playlistStore = usePlaylistStore();
-const searchStore = useSearchStore();
 
 const query = ref(`${props.entry.track.artists[0] ?? ''} ${props.entry.track.title}`.trim());
 const results = ref<TrackRequest[]>([]);
@@ -28,7 +27,7 @@ async function search() {
   searching.value = true;
   error.value = null;
   try {
-    results.value = await searchStore.find(query.value.trim());
+    results.value = await invoke<TrackRequest[]>('search_catalogue', { query: query.value.trim() });
   } catch (e) {
     error.value = String(e);
   } finally {

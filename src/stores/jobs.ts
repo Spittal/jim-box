@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import type { Job, JobStatus } from '@/types/job';
 import { trackKey, type TrackRequest } from '@/types/track';
+import type { FoundTrack, Pick, YoutubeFound } from '@/types/search';
 import { showToast } from '@/composables/useToast';
 import { useSettingsStore } from './settings';
 import { useUiStore } from './ui';
@@ -100,7 +101,10 @@ export const useJobsStore = defineStore('jobs', () => {
     // A download landing while the window that shows it is closed is said.
     if (job.status === 'completed' && before && isActive(before) && !useUiStore().downloads) {
       const title = job.metadata?.title ?? job.request.title;
-      showToast(job.alreadyInLibrary ? `“${title}” is already in your library` : `Downloaded “${title}”`);
+      if (job.alreadyInLibrary) showToast(`“${title}” is already in your library`);
+      else if (job.identification?.verdict === 'ambiguous')
+        showToast(`Downloaded “${title}”. It could be one of several catalogue tracks: identify it to choose`);
+      else showToast(`Downloaded “${title}”`);
     }
   }
 
@@ -138,6 +142,38 @@ export const useJobsStore = defineStore('jobs', () => {
     if (existing && isActive(existing)) return existing;
     if (existing && existing.status !== 'completed') await remove(existing.id);
     return start(track, undefined, playlistId);
+  }
+
+  /**
+   * Downloads a track found on Soulseek, from its copies best first, into
+   * the collection and a playlist if one is given. As with `fetch`, one on
+   * its way is left to it.
+   */
+  async function fetchFound(found: FoundTrack, playlistId?: string | null): Promise<Job> {
+    return again(found.request, () =>
+      invoke<Job>('start_found_job', { request: found.request, sources: found.sources, playlistId: playlistId ?? null }),
+    );
+  }
+
+  /** Downloads a song found on YouTube Music, as `fetchFound` does. */
+  async function fetchYoutubeFound(found: YoutubeFound, playlistId?: string | null): Promise<Job> {
+    return again(found.request, () =>
+      invoke<Job>('start_youtube_found_job', { request: found.request, video: found.video, playlistId: playlistId ?? null }),
+    );
+  }
+
+  /** Downloads a search result, from wherever it was found. */
+  const fetchPick = (pick: Pick, playlistId?: string | null): Promise<Job> =>
+    pick.source === 'soulseek' ? fetchFound(pick.found, playlistId) : fetchYoutubeFound(pick.found, playlistId);
+
+  /** Starts a download unless one for `track` is on its way; one that stopped short is replaced. */
+  async function again(track: TrackRequest, begin: () => Promise<Job>): Promise<Job> {
+    const existing = jobFor(track);
+    if (existing && isActive(existing)) return existing;
+    if (existing && existing.status !== 'completed') await remove(existing.id);
+    const job = await begin();
+    upsert(job);
+    return job;
   }
 
   /** Forgets the downloads that are over. Their files stay. */
@@ -178,6 +214,9 @@ export const useJobsStore = defineStore('jobs', () => {
     progressed,
     drop,
     start,
+    fetchFound,
+    fetchYoutubeFound,
+    fetchPick,
     fetch,
     retry,
     retryNotFound,

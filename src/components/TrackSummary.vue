@@ -53,7 +53,7 @@ onBeforeUnmount(() => active.value && stopPreview());
       <div class="flex items-center gap-1.5">
         <span class="truncate text-sm">{{ track.title }}</span>
         <span
-          v-if="track.deezerId === null"
+          v-if="track.deezerId === null && !track.sourceKey"
           class="shrink-0 rounded bg-surface-2 px-1.5 font-mono text-[10px] leading-4 text-text-muted"
           title="From MusicBrainz: not on Deezer, or a different version"
         >MusicBrainz</span>

@@ -13,10 +13,33 @@ const MAX_LENGTH_DIFF_SECS: u32 = 10;
 
 /// Picks the search result that is the same recording as the file, if any.
 pub fn best_match(results: &[TrackRequest], hint: &TrackHint) -> Option<(usize, Confidence)> {
+    ranked_matches(results, hint).first().map(|m| (m.index, m.confidence))
+}
+
+/// A search result that could be the same recording as a hint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ranked {
+    pub index: usize,
+    pub confidence: Confidence,
+    /// How far its length is from the hint's, when both are known.
+    pub length_diff: Option<u32>,
+}
+
+impl Ranked {
+    /// Best first: high confidence, then closest length, then search rank.
+    pub fn order(&self) -> (bool, u32, usize) {
+        (self.confidence != Confidence::High, self.length_diff.unwrap_or(MAX_LENGTH_DIFF_SECS), self.index)
+    }
+}
+
+/// Every search result that could be the same recording as the file,
+/// best first. Titles must match exactly, version included, so a bootleg
+/// never matches the original.
+pub fn ranked_matches(results: &[TrackRequest], hint: &TrackHint) -> Vec<Ranked> {
     let title = tokens(&strip_noise(&hint.title));
     let artist = normalize(&hint.artist);
 
-    results
+    let mut matches: Vec<Ranked> = results
         .iter()
         .enumerate()
         .filter_map(|(i, r)| {
@@ -26,7 +49,7 @@ pub fn best_match(results: &[TrackRequest], hint: &TrackHint) -> Option<(usize, 
             let result_artist = normalize(&r.artist);
             let artist_matches = !artist.is_empty()
                 && (result_artist == artist || result_artist.contains(&artist) || artist.contains(&result_artist));
-            let diff = hint.duration_secs.map(|d| d.abs_diff(r.duration_secs));
+            let diff = hint.duration_secs.filter(|d| *d > 0).map(|d| d.abs_diff(r.duration_secs));
             if diff.is_some_and(|d| d > MAX_LENGTH_DIFF_SECS) {
                 return None;
             }
@@ -38,12 +61,11 @@ pub fn best_match(results: &[TrackRequest], hint: &TrackHint) -> Option<(usize, 
                 (false, Some(d)) if d <= SAME_LENGTH_SECS => Confidence::Medium,
                 _ => return None,
             };
-            let closeness = diff.unwrap_or(MAX_LENGTH_DIFF_SECS);
-            Some((i, confidence, closeness))
+            Some(Ranked { index: i, confidence, length_diff: diff })
         })
-        // Prefer high confidence, then closest length, then search rank.
-        .min_by_key(|&(i, confidence, closeness)| (confidence != Confidence::High, closeness, i))
-        .map(|(i, confidence, _)| (i, confidence))
+        .collect();
+    matches.sort_by_key(Ranked::order);
+    matches
 }
 
 /// An ISRC sometimes covers several recordings, e.g. a song and its 5.1 or
@@ -79,6 +101,7 @@ mod tests {
             cover_url: None,
             cover_xl_url: None,
             preview_url: None,
+            source_key: None,
         }
     }
 

@@ -175,6 +175,7 @@ async fn request_for(app: &AppHandle, item: &LibraryItem) -> Option<TrackRequest
         cover_url: None,
         cover_xl_url: None,
         preview_url: None,
+        source_key: None,
     })
 }
 

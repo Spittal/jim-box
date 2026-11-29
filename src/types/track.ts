@@ -1,4 +1,8 @@
-/** A track picked from search results: from Deezer, or MusicBrainz for tracks Deezer lacks. */
+/**
+ * A track asked for: a catalogue entry (Deezer or MusicBrainz) for playlist
+ * entries and upgrades, or a file found on Soulseek or YouTube Music, read
+ * from its name (`sourceKey` is set).
+ */
 export interface TrackRequest {
   deezerId: number | null;
   mbRecordingId: string | null;
@@ -14,6 +18,8 @@ export interface TrackRequest {
   coverXlUrl: string | null;
   /** Deezer's 30-second clip. The link stops working after about 15 minutes. */
   previewUrl?: string | null;
+  /** For a track found on Soulseek or YouTube Music: what identifies it among results and downloads. */
+  sourceKey?: string | null;
 }
 
 /** Canonical metadata written to tags. Mirrors `TrackMetadata` in Rust. */
@@ -39,7 +45,8 @@ export interface TrackMetadata {
   coverArtUrls: string[];
 }
 
-/** Identifies a search result across both sources. */
+/** Identifies a track across catalogues and sources. */
 export function trackKey(track: TrackRequest): string {
+  if (track.sourceKey) return track.sourceKey;
   return track.deezerId !== null ? `dz:${track.deezerId}` : `mb:${track.mbRecordingId}`;
 }

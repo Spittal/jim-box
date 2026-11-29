@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use uuid::Uuid;
 
-use super::{now_ms, AudioFormat, TrackMetadata, TrackRequest};
+use super::{now_ms, AudioFormat, Identification, TrackMetadata, TrackRequest};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +62,29 @@ pub enum JobSource {
     Soulseek,
     /// YouTube Music, when no Soulseek file works, or picked by hand. Lossy.
     Youtube,
+}
+
+/// How a job came to be, which decides how it finds its file.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum JobOrigin {
+    /// A catalogue track (a playlist entry, an upgrade): Soulseek is
+    /// searched for it by its metadata, then YouTube Music.
+    #[default]
+    Catalogue,
+    /// A track found by searching Soulseek: its copies are the candidates,
+    /// tried in turn, and it's identified once downloaded.
+    Soulseek,
+    /// A song found by searching YouTube Music: its one match, identified
+    /// once downloaded.
+    Youtube,
+}
+
+impl JobOrigin {
+    /// Picked from search results, rather than searched for.
+    pub fn is_picked(self) -> bool {
+        self != Self::Catalogue
+    }
 }
 
 /// The YouTube Music upload a job downloaded, or is downloading.
@@ -139,7 +162,13 @@ pub struct TransferProgress {
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub id: Uuid,
+    #[serde(default)]
+    pub origin: JobOrigin,
     pub request: TrackRequest,
+    /// For a picked track, what identifying its file found: the catalogue
+    /// entries it might be. Set once it's downloaded.
+    #[serde(default)]
+    pub identification: Option<Identification>,
     pub metadata: Option<TrackMetadata>,
     pub status: JobStatus,
     pub candidates: Vec<Candidate>,
@@ -181,7 +210,9 @@ impl Job {
         let now = now_ms();
         Self {
             id: Uuid::new_v4(),
+            origin: JobOrigin::Catalogue,
             request,
+            identification: None,
             metadata: None,
             status: JobStatus::Queued,
             candidates: Vec::new(),
@@ -203,12 +234,35 @@ impl Job {
         }
     }
 
+    /// A download of a track found on Soulseek, from its copies, best first.
+    pub fn from_soulseek(request: TrackRequest, sources: Vec<Candidate>) -> Self {
+        Self { origin: JobOrigin::Soulseek, candidates: sources, ..Self::new(request, None) }
+    }
+
+    /// A download of a song found on YouTube Music.
+    pub fn from_youtube(request: TrackRequest, video: YoutubeMatch) -> Self {
+        Self {
+            origin: JobOrigin::Youtube,
+            source: JobSource::Youtube,
+            youtube_matches: vec![video],
+            ..Self::new(request, None)
+        }
+    }
+
     /// Clear per-attempt state so the job can be run again. Metadata is
-    /// resolved afresh too, so matching fixes apply to retries.
+    /// resolved afresh too, so matching fixes apply to retries. A picked
+    /// track keeps the copies it was found with, to try again.
     pub fn reset(&mut self) {
         self.status = JobStatus::Queued;
         self.metadata = None;
-        self.candidates.clear();
+        self.identification = None;
+        if self.origin.is_picked() {
+            self.candidates.iter_mut().for_each(|c| c.failed = false);
+            self.youtube_matches.iter_mut().for_each(|m| m.failed = false);
+        } else {
+            self.candidates.clear();
+            self.youtube_matches.clear();
+        }
         self.searches.clear();
         self.already_in_library = false;
         self.active_candidate = None;
@@ -217,8 +271,71 @@ impl Job {
         self.retry_at = None;
         self.output_path = None;
         self.error = None;
-        self.source = JobSource::Soulseek;
+        self.source = if self.origin == JobOrigin::Youtube { JobSource::Youtube } else { JobSource::Soulseek };
         self.youtube = None;
-        self.youtube_matches.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request() -> TrackRequest {
+        serde_json::from_value(serde_json::json!({
+            "title": "Losing It (Chris Lake Bootleg)",
+            "artist": "Fisher",
+            "album": "",
+            "isrc": null,
+            "durationSecs": 362,
+            "trackNumber": null,
+            "discNumber": null,
+            "releaseDate": null,
+            "coverUrl": null,
+            "coverXlUrl": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn jobs_saved_before_origins_load_as_catalogue_jobs() {
+        let mut saved = serde_json::to_value(Job::new(request(), None)).unwrap();
+        let fields = saved.as_object_mut().unwrap();
+        fields.remove("origin");
+        fields.remove("identification");
+        let job: Job = serde_json::from_value(saved).unwrap();
+        assert_eq!(job.origin, JobOrigin::Catalogue);
+        assert!(job.identification.is_none());
+        assert!(job.request.source_key.is_none());
+    }
+
+    #[test]
+    fn retrying_a_picked_track_keeps_its_copies() {
+        let copy = Candidate {
+            username: "peer".into(),
+            filename: r"x\Fisher - Losing It (Chris Lake Bootleg).mp3".into(),
+            size: 1,
+            format: AudioFormat::Mp3,
+            bit_depth: None,
+            sample_rate: None,
+            bit_rate: Some(320),
+            length_secs: Some(362),
+            has_free_upload_slot: true,
+            queue_length: 0,
+            upload_speed: 0,
+            score: 1,
+            failed: true,
+            rejected: None,
+        };
+        let mut job = Job::from_soulseek(request(), vec![copy]);
+        job.identification = Some(Identification::default());
+        job.reset();
+        assert_eq!(job.candidates.len(), 1);
+        assert!(!job.candidates[0].failed);
+        assert!(job.identification.is_none());
+
+        let mut catalogue = Job::new(request(), None);
+        catalogue.candidates = job.candidates.clone();
+        catalogue.reset();
+        assert!(catalogue.candidates.is_empty());
     }
 }

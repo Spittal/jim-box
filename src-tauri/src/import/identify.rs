@@ -15,8 +15,8 @@ use crate::library;
 use crate::rekordbox::Collection;
 use crate::sources::Sources;
 use crate::state::{
-    AlbumProposal, Confidence, ExistingTags, ItemStatus, LibraryItem, LibraryPhase, Proposal, Settings, SettingsState,
-    TrackMetadata, TrackRequest,
+    AlbumProposal, Confidence, ExistingTags, ItemStatus, LibraryItem, LibraryPhase, MatchCandidate, Proposal, Settings,
+    SettingsState, TrackMetadata, TrackRequest, Verdict,
 };
 
 /// Looks the given collection tracks up and proposes tags and a path for
@@ -95,9 +95,8 @@ async fn identify_items(app: &AppHandle, pending: Vec<LibraryItem>) {
                     match track {
                         Some(track) => {
                             let meta = candidate.release.tracks[track].metadata.clone();
-                            let proposal =
-                                propose(app, &item, layout, meta, candidate.confidence, None, Some(album.clone()))
-                                    .await;
+                            let found = Found { confidence: candidate.confidence, ..Found::default() };
+                            let proposal = propose(app, &item, layout, meta, found, Some(album.clone())).await;
                             finish_item(app, &item, Ok(Some(proposal)));
                             done += 1;
                         }
@@ -169,40 +168,188 @@ pub(super) fn read_item(root: &Path, track_id: String, path: PathBuf) -> Library
 }
 
 /// Identifies a file on its own: from the download that produced it, or by
-/// its tags and name.
+/// its tags and name. A file no catalogue has gets a proposal of its own
+/// tags, to correct by hand.
 async fn identify_one(app: &AppHandle, item: &LibraryItem, layout: Layout<'_>) -> AppResult<Option<Proposal>> {
     let sources = app.state::<Sources>();
 
-    // A download's original search result says which album the user picked,
-    // which the file's tags may have lost.
     if let Some(job) = app.state::<JobStore>().find_by_output(&item.path) {
-        let meta = autotag::resolve(&sources, &job.request).await;
-        return Ok(Some(propose(app, item, layout, meta, Confidence::High, Some(job.request), None).await));
+        // A track picked from search results was identified when it was
+        // downloaded: offer what that found.
+        if let Some(found) = job.identification.filter(|f| job.origin.is_picked() && !f.candidates.is_empty()) {
+            let best = &found.candidates[0];
+            let meta = autotag::metadata_with_file(&sources, &best.request, &own_metadata(item, layout)).await;
+            let found = Found {
+                confidence: if found.verdict == Verdict::Sure { Confidence::High } else { Confidence::Medium },
+                request: Some(best.request.clone()),
+                candidates: found.candidates,
+                chosen: Some(0),
+            };
+            return Ok(Some(propose(app, item, layout, meta, found, None).await));
+        }
+        // A download's original search result says which album the user
+        // picked, which the file's tags may have lost.
+        if !job.origin.is_picked() {
+            let meta = autotag::resolve(&sources, &job.request).await;
+            let found = Found { request: Some(job.request), ..Found::default() };
+            return Ok(Some(propose(app, item, layout, meta, found, None).await));
+        }
     }
 
     let relative = item.path.strip_prefix(layout.root_for(&item.path)).unwrap_or(&item.path);
     let Some(found) = autotag::identify_file(&sources, &item.tags, relative, item.duration_secs).await? else {
-        return Ok(None);
+        return Ok(Some(own_proposal(item, layout)));
     };
-    Ok(Some(propose(app, item, layout, found.metadata, found.confidence, found.request, None).await))
+    let chosen = (!found.candidates.is_empty()).then_some(0);
+    let matched = Found { confidence: found.confidence, request: found.request, candidates: found.candidates, chosen };
+    Ok(Some(propose(app, item, layout, found.metadata, matched, None).await))
 }
 
-/// A proposal to tag `item` with `meta` and file it by the template. Lossy
-/// files get a search result attached so they can be upgraded.
+/// How a file was matched to a catalogue entry.
+struct Found {
+    confidence: Confidence,
+    /// The search result it was matched through.
+    request: Option<TrackRequest>,
+    candidates: Vec<MatchCandidate>,
+    chosen: Option<usize>,
+}
+
+impl Default for Found {
+    fn default() -> Self {
+        Self { confidence: Confidence::High, request: None, candidates: Vec::new(), chosen: None }
+    }
+}
+
+/// A proposal to tag `item` with `meta` from a catalogue and file it by the
+/// template. Lossy files get a search result attached so they can be upgraded.
 async fn propose(
     app: &AppHandle,
     item: &LibraryItem,
     layout: Layout<'_>,
     meta: TrackMetadata,
-    confidence: Confidence,
-    request: Option<TrackRequest>,
+    found: Found,
     album: Option<AlbumProposal>,
 ) -> Proposal {
-    let request = match request {
+    let request = match found.request {
         None if !item.lossless => autotag::lossless_source(&app.state::<Sources>(), &meta).await,
         request => request,
     };
-    Proposal { target_path: layout.target(&item.path, &meta), metadata: meta, confidence, request, album }
+    Proposal {
+        target_path: layout.target(&item.path, &meta),
+        metadata: meta,
+        confidence: found.confidence,
+        request,
+        album,
+        candidates: found.candidates,
+        chosen: found.chosen,
+        catalogue: true,
+    }
+}
+
+/// A proposal of the file's own tags, for a file no catalogue has.
+fn own_proposal(item: &LibraryItem, layout: Layout<'_>) -> Proposal {
+    let meta = own_metadata(item, layout);
+    Proposal {
+        target_path: layout.target(&item.path, &meta),
+        metadata: meta,
+        confidence: Confidence::Medium,
+        request: None,
+        album: None,
+        candidates: Vec::new(),
+        chosen: None,
+        catalogue: false,
+    }
+}
+
+/// What a file says it is: its tags, or its name and folders where it has none.
+fn own_metadata(item: &LibraryItem, layout: Layout<'_>) -> TrackMetadata {
+    let relative = item.path.strip_prefix(layout.root_for(&item.path)).unwrap_or(&item.path);
+    let hint = autotag::hint_from_file(&item.tags, relative, item.duration_secs).unwrap_or_default();
+    let tags = &item.tags;
+    TrackMetadata {
+        album_artist: tags.album_artist.clone().unwrap_or_else(|| hint.artist.clone()),
+        title: hint.title,
+        artist: hint.artist,
+        album: tags.album.clone().unwrap_or_default(),
+        track_number: tags.track_number,
+        disc_number: tags.disc_number,
+        date: tags.date.clone(),
+        isrc: tags.isrc.clone(),
+        duration_ms: item.duration_secs.map(|s| s * 1000),
+        mb_recording_id: tags.mb_recording_id.clone(),
+        mb_release_id: tags.mb_release_id.clone(),
+        ..Default::default()
+    }
+}
+
+/// Picks which candidate a file is, or with `None`, that it's none of them
+/// and keeps its own tags. The proposal is redone to match.
+pub async fn choose_match(app: &AppHandle, item_id: Uuid, index: Option<usize>) -> AppResult<()> {
+    let store = app.state::<LibraryStore>();
+    let item =
+        store.get(item_id).ok_or_else(|| AppError::Validation("That track is no longer being identified".into()))?;
+    let proposal = item.proposal.clone().ok_or_else(|| AppError::Validation("Identify the track first".into()))?;
+    if item.status == ItemStatus::Applying {
+        return Err(AppError::Validation("It's being applied".into()));
+    }
+    let settings = app.state::<SettingsState>().snapshot();
+    let layout = Layout { settings: &settings };
+    let candidates = proposal.candidates;
+    let (proposal, status) = match index {
+        Some(i) => {
+            let candidate = candidates
+                .get(i)
+                .cloned()
+                .ok_or_else(|| AppError::Validation("That match is no longer there".into()))?;
+            let sources = app.state::<Sources>();
+            let meta = autotag::metadata_with_file(&sources, &candidate.request, &own_metadata(&item, layout)).await;
+            let found = Found {
+                confidence: candidate.confidence,
+                request: Some(candidate.request),
+                candidates,
+                chosen: Some(i),
+            };
+            (propose(app, &item, layout, meta, found, None).await, ItemStatus::Matched)
+        }
+        None => (Proposal { candidates, ..own_proposal(&item, layout) }, ItemStatus::Unmatched),
+    };
+    store.update_item(app, item_id, |i| {
+        i.proposal = Some(proposal);
+        i.status = status;
+        i.error = None;
+    });
+    Ok(())
+}
+
+/// Replaces the tags a proposal would write with ones the user typed,
+/// ready to apply.
+pub fn edit_proposal(app: &AppHandle, item_id: Uuid, metadata: TrackMetadata) -> AppResult<()> {
+    let store = app.state::<LibraryStore>();
+    let item =
+        store.get(item_id).ok_or_else(|| AppError::Validation("That track is no longer being identified".into()))?;
+    let Some(mut proposal) = item.proposal else {
+        return Err(AppError::Validation("Identify the track first".into()));
+    };
+    if item.status == ItemStatus::Applying {
+        return Err(AppError::Validation("It's being applied".into()));
+    }
+    if metadata.title.trim().is_empty() {
+        return Err(AppError::Validation("A track needs a title".into()));
+    }
+    let settings = app.state::<SettingsState>().snapshot();
+    let layout = Layout { settings: &settings };
+    let mut metadata = metadata;
+    if metadata.album_artist.trim().is_empty() {
+        metadata.album_artist = metadata.artist.clone();
+    }
+    proposal.target_path = layout.target(&item.path, &metadata);
+    proposal.metadata = metadata;
+    store.update_item(app, item_id, |i| {
+        i.proposal = Some(proposal);
+        i.status = ItemStatus::Matched;
+        i.error = None;
+    });
+    Ok(())
 }
 
 fn album_proposal(candidate: &AlbumCandidate) -> AlbumProposal {
@@ -256,6 +403,8 @@ fn same_tags(tags: &ExistingTags, meta: &TrackMetadata) -> bool {
 /// Records an identification result on a library item.
 fn finish_item(app: &AppHandle, item: &LibraryItem, result: AppResult<Option<Proposal>>) {
     let (proposal, status, error) = match result {
+        // No catalogue has it: its own tags are offered, to correct by hand.
+        Ok(Some(p)) if !p.catalogue => (Some(p), ItemStatus::Unmatched, None),
         // Files already where they belong, with MusicBrainz tags or with
         // exactly the tags the match would write (matches MusicBrainz
         // doesn't know have no MusicBrainz ID).

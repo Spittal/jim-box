@@ -1,4 +1,5 @@
 import type { AudioFormat } from './settings';
+import type { Identification } from './library';
 import type { TrackMetadata, TrackRequest } from './track';
 
 export type JobStatus =
@@ -33,6 +34,13 @@ export interface Candidate {
   /** Why the file failed a check; such files are only downloaded by hand. */
   rejected: string | null;
 }
+
+/**
+ * How a job came to be. `catalogue`: a playlist entry or upgrade, searched
+ * for on Soulseek by its metadata. `soulseek` / `youtube`: picked from
+ * search results, downloaded as found and identified afterwards.
+ */
+export type JobOrigin = 'catalogue' | 'soulseek' | 'youtube';
 
 /** Where a job gets the track: YouTube Music once no Soulseek file works, or when picked by hand. */
 export type JobSource = 'soulseek' | 'youtube';
@@ -82,7 +90,10 @@ export interface TransferProgress {
 
 export interface Job {
   id: string;
+  origin: JobOrigin;
   request: TrackRequest;
+  /** For a picked track: the catalogue entries its file might be, once downloaded. */
+  identification: Identification | null;
   metadata: TrackMetadata | null;
   status: JobStatus;
   candidates: Candidate[];

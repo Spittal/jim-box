@@ -3,7 +3,9 @@
 
 use std::collections::HashSet;
 
-use crate::soulseek::types::{SearchFile, SearchResponse};
+use crate::search::score::{self, detect_format};
+pub use crate::search::score::{sort_and_cap, split_path};
+use crate::soulseek::types::SearchResponse;
 use crate::state::{AudioFormat, Candidate, Settings, TrackMetadata};
 use crate::text::{normalize, primary_artist, split_version, strip_noise, tokens, version_words};
 
@@ -19,7 +21,7 @@ pub const MAX_REJECTED: usize = 30;
 
 /// Words that mark an alternate version. A file containing one is rejected
 /// unless the requested title contains it too.
-pub const VERSION_WORDS: [&str; 13] = [
+pub const VERSION_WORDS: [&str; 21] = [
     "remix",
     "live",
     "instrumental",
@@ -33,6 +35,14 @@ pub const VERSION_WORDS: [&str; 13] = [
     "acoustic",
     "reprise",
     "rehearsal",
+    "bootleg",
+    "flip",
+    "rework",
+    "refix",
+    "rerub",
+    "vip",
+    "dub",
+    "mashup",
 ];
 
 /// A Soulseek search to run for a track.
@@ -220,7 +230,7 @@ pub fn rank(responses: &[SearchResponse], meta: &TrackMetadata, settings: &Setti
             rejected.get_or_insert_with(|| format!("Looks like a different version (“{word}”)"));
         }
 
-        let mut score = format.preference();
+        let mut score = score::quality(response, file, format, settings);
         match (target_secs, file.length) {
             (Some(target), Some(len)) if len.abs_diff(target) > MAX_LENGTH_DIFF_SECS => {
                 rejected.get_or_insert_with(|| format!("Length {}, expected {}", mmss(len), mmss(target)));
@@ -237,40 +247,7 @@ pub fn rank(responses: &[SearchResponse], meta: &TrackMetadata, settings: &Setti
             score += 15;
         }
 
-        if !lossless {
-            score += match file.bit_rate {
-                Some(kbps) => (kbps.min(320) / 8) as i64,
-                None => -20,
-            };
-        }
-
-        let hi_res = file.bit_depth.is_some_and(|b| b > 16) || file.sample_rate.is_some_and(|r| r > 48_000);
-        if settings.prefer_hi_res && hi_res {
-            score += 30;
-        }
-
-        if response.has_free_upload_slot {
-            score += 40;
-        }
-        score -= response.queue_length.min(50) as i64;
-        score += (response.upload_speed / 100_000).min(30) as i64;
-
-        let candidate = Candidate {
-            username: response.username.clone(),
-            filename: file.filename.clone(),
-            size: file.size,
-            format,
-            bit_depth: file.bit_depth,
-            sample_rate: file.sample_rate,
-            bit_rate: file.bit_rate,
-            length_secs: file.length,
-            has_free_upload_slot: response.has_free_upload_slot,
-            queue_length: response.queue_length,
-            upload_speed: response.upload_speed,
-            score,
-            failed: false,
-            rejected,
-        };
+        let candidate = Candidate { rejected, ..score::candidate(response, file, format, score) };
         if !lossless {
             // Lossy files failing a check aren't worth offering.
             if candidate.rejected.is_none() {
@@ -289,12 +266,6 @@ pub fn rank(responses: &[SearchResponse], meta: &TrackMetadata, settings: &Setti
     ranked
 }
 
-/// Best first, keeping at most `max`.
-pub fn sort_and_cap(candidates: &mut Vec<Candidate>, max: usize) {
-    candidates.sort_by(|a, b| b.score.cmp(&a.score));
-    candidates.truncate(max);
-}
-
 /// Words that could mark an alternate version. "Original Mix", common in
 /// scene and store releases, names the default cut, so its "mix" doesn't count.
 pub fn version_context(s: &str) -> Vec<String> {
@@ -306,36 +277,10 @@ fn mmss(secs: u32) -> String {
     format!("{}:{:02}", secs / 60, secs % 60)
 }
 
-/// Splits a Soulseek path (usually Windows-style) into its directory and file name.
-pub fn split_path(filename: &str) -> (&str, &str) {
-    match filename.rfind(['\\', '/']) {
-        Some(i) => (&filename[..i], &filename[i + 1..]),
-        None => ("", filename),
-    }
-}
-
-fn detect_format(file: &SearchFile) -> Option<AudioFormat> {
-    let ext = file.filename.rsplit('.').next()?.to_ascii_lowercase();
-    match ext.as_str() {
-        "flac" => Some(AudioFormat::Flac),
-        "aif" | "aiff" | "aifc" => Some(AudioFormat::Aiff),
-        "wav" => Some(AudioFormat::Wav),
-        // .m4a is usually lossy AAC; only lossless ALAC reports a bit depth or a
-        // bitrate far above AAC's range.
-        "m4a" | "alac" if file.bit_depth.is_some() || file.bit_rate.is_some_and(|b| b >= 500) => {
-            Some(AudioFormat::Alac)
-        }
-        "m4a" => Some(AudioFormat::Aac),
-        "mp3" => Some(AudioFormat::Mp3),
-        "ogg" => Some(AudioFormat::Vorbis),
-        "opus" => Some(AudioFormat::Opus),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::soulseek::types::SearchFile;
     use std::path::PathBuf;
 
     fn meta() -> TrackMetadata {

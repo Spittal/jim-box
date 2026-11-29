@@ -1,3 +1,4 @@
+mod picked;
 mod pipeline;
 mod ranking;
 mod youtube;

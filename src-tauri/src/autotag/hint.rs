@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use crate::state::{ExistingTags, TrackMetadata, TrackRequest};
-use crate::text::strip_noise;
+use crate::text::{strip_noise, strip_track_number};
 
 /// What we believe a track is before looking it up, from a search result, a
 /// file's tags or a playlist entry. Steers matching and fills gaps in what
@@ -93,20 +93,6 @@ pub fn hint_from_file(tags: &ExistingTags, relative_path: &Path, duration_secs: 
         release_date: tags.date.clone(),
         cover_xl_url: None,
     })
-}
-
-/// Drops a leading track number like "06 ", "06 - ", "06. " or "1-06 ".
-fn strip_track_number(name: &str) -> &str {
-    let digits = name.trim_start_matches(|c: char| c.is_ascii_digit() || c == '-');
-    if digits.len() == name.len() || digits.is_empty() {
-        return name;
-    }
-    let rest = digits.trim_start_matches(['.', ' ', '-', '_']);
-    if rest.len() < digits.len() {
-        rest
-    } else {
-        name
-    }
 }
 
 #[cfg(test)]

@@ -48,6 +48,7 @@ pub fn request_for(recording: &Recording) -> TrackRequest {
         cover_url: release.map(|r| musicbrainz::cover_url(&r.id, 250)),
         cover_xl_url: release.map(|r| musicbrainz::cover_url(&r.id, 1200)),
         preview_url: None,
+        source_key: None,
     }
 }
 

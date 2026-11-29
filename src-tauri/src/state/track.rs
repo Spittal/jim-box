@@ -1,8 +1,9 @@
 use serde::{Deserialize, Serialize};
 
-/// A track the user picked from search results. This is what they asked for;
-/// [`TrackMetadata`] is what we resolve it to for tagging. Comes from Deezer,
-/// or from MusicBrainz for tracks Deezer doesn't carry.
+/// A track the user asked for. This is what they asked for; [`TrackMetadata`]
+/// is what we resolve it to for tagging. Comes from Deezer or MusicBrainz
+/// (playlist entries, upgrades), or from a file found on Soulseek or
+/// YouTube Music, read from its name (`source_key` is set).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackRequest {
@@ -25,6 +26,10 @@ pub struct TrackRequest {
     /// Deezer's 30-second clip. The link stops working after about 15 minutes.
     #[serde(default)]
     pub preview_url: Option<String>,
+    /// For a track found on Soulseek or YouTube Music rather than in a
+    /// catalogue: what identifies it among the results, and its download.
+    #[serde(default)]
+    pub source_key: Option<String>,
 }
 
 /// Canonical metadata written into the file's tags and used for its library path.

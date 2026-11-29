@@ -15,6 +15,24 @@ export interface ExistingTags {
 
 export type Confidence = 'high' | 'medium';
 
+/** A catalogue entry a file might be: one of the choices identifying offers. */
+export interface MatchCandidate {
+  /** The Deezer or MusicBrainz search result. */
+  request: TrackRequest;
+  confidence: Confidence;
+  /** How far its length is from the file's, when both are known. */
+  lengthDiffSecs: number | null;
+}
+
+/** `sure`: the first candidate is the file. `ambiguous`: the user picks. `unknown`: no catalogue has it. */
+export type Verdict = 'sure' | 'ambiguous' | 'unknown';
+
+/** The catalogue entries a file might be, best first. */
+export interface Identification {
+  verdict: Verdict;
+  candidates: MatchCandidate[];
+}
+
 export type ItemStatus =
   | 'pending'
   | 'organized'
@@ -45,6 +63,12 @@ export interface Proposal {
   request: TrackRequest | null;
   /** Set when the file was matched as part of its album. */
   album: AlbumProposal | null;
+  /** Catalogue entries the file might be, best first. Empty when matched by its IDs or album. */
+  candidates: MatchCandidate[];
+  /** Which candidate `metadata` comes from. */
+  chosen: number | null;
+  /** Whether `metadata` comes from a catalogue; when not, it's the file's own tags, to correct. */
+  catalogue: boolean;
 }
 
 export interface LibraryItem {

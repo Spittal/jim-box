@@ -3,9 +3,10 @@ mod library;
 mod settings;
 mod track;
 
-pub use job::{Candidate, Job, JobSource, JobStatus, SearchAttempt, TransferProgress, YoutubeMatch};
+pub use job::{Candidate, Job, JobOrigin, JobSource, JobStatus, SearchAttempt, TransferProgress, YoutubeMatch};
 pub use library::{
-    AlbumProposal, Confidence, ExistingTags, ItemStatus, LibraryItem, LibraryPhase, LibraryProgress, Proposal,
+    AlbumProposal, Confidence, ExistingTags, Identification, ItemStatus, LibraryItem, LibraryPhase, LibraryProgress,
+    MatchCandidate, Proposal, Verdict,
 };
 pub use settings::{AudioFormat, PathTemplates, Settings, SettingsState};
 pub use track::{TrackMetadata, TrackRequest};

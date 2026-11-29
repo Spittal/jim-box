@@ -5,7 +5,7 @@ use uuid::Uuid;
 use crate::error::{AppError, AppResult};
 use crate::jobs::{self, JobStore};
 use crate::sources::youtube::{YtDlp, YtDlpInfo};
-use crate::state::{Job, JobStatus, TrackRequest};
+use crate::state::{Candidate, Job, JobStatus, TrackRequest, YoutubeMatch};
 
 #[tauri::command]
 pub fn list_jobs(store: State<'_, JobStore>) -> Vec<Job> {
@@ -22,6 +22,43 @@ pub fn start_job(
     playlist_id: Option<String>,
 ) -> AppResult<Job> {
     let mut job = Job::new(track, replaces);
+    job.playlist_id = playlist_id;
+    store.insert(&app, job.clone());
+    jobs::start(&app, job.id)?;
+    Ok(job)
+}
+
+/// Downloads a track found on Soulseek, from its copies best first, into
+/// the library and, once it's in the collection, `playlist_id`.
+#[tauri::command]
+pub fn start_found_job(
+    app: AppHandle,
+    store: State<'_, JobStore>,
+    request: TrackRequest,
+    sources: Vec<Candidate>,
+    playlist_id: Option<String>,
+) -> AppResult<Job> {
+    if sources.is_empty() {
+        return Err(AppError::Validation("That track has no copies to download".into()));
+    }
+    let mut job = Job::from_soulseek(request, sources);
+    job.playlist_id = playlist_id;
+    store.insert(&app, job.clone());
+    jobs::start(&app, job.id)?;
+    Ok(job)
+}
+
+/// Downloads a song found on YouTube Music.
+#[tauri::command]
+pub fn start_youtube_found_job(
+    app: AppHandle,
+    store: State<'_, JobStore>,
+    request: TrackRequest,
+    video: YoutubeMatch,
+    playlist_id: Option<String>,
+) -> AppResult<Job> {
+    YtDlp::locate(None)?;
+    let mut job = Job::from_youtube(request, video);
     job.playlist_id = playlist_id;
     store.insert(&app, job.clone());
     jobs::start(&app, job.id)?;

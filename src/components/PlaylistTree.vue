@@ -685,7 +685,7 @@ async function dropOnTree(event: DragEvent, node: PlaylistNode | null) {
     if (drag.ownedId) await edit({ kind: 'addTracks', playlistId: node.id, trackIds: [drag.ownedId] });
     else {
       try {
-        await jobs.fetch(drag.track, node.id);
+        await jobs.fetchPick(drag.pick, node.id);
       } catch (e) {
         store.error = String(e);
       }

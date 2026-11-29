@@ -152,6 +152,20 @@ pub fn version_words(title: &str) -> Vec<String> {
     words
 }
 
+/// Drops a leading track number like "06 ", "06 - ", "06. " or "1-06 ".
+pub fn strip_track_number(name: &str) -> &str {
+    let digits = name.trim_start_matches(|c: char| c.is_ascii_digit() || c == '-');
+    if digits.len() == name.len() || digits.is_empty() {
+        return name;
+    }
+    let rest = digits.trim_start_matches(['.', ' ', '-', '_']);
+    if rest.len() < digits.len() {
+        rest
+    } else {
+        name
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

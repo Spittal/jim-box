@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import type { TrackRequest } from '@/types/track';
+import type { Pick } from '@/types/search';
 
 /** What is being dragged: collection tracks, playlists, an online search result, or files from outside the app. */
 export type Drag =
@@ -7,7 +7,7 @@ export type Drag =
   /** Several when the row dragged is one of several picked; in tree order, none inside another. */
   | { kind: 'playlists'; ids: string[] }
   /** `ownedId` is the collection track the result already is, if any. */
-  | { kind: 'result'; track: TrackRequest; ownedId: string | null }
+  | { kind: 'result'; pick: Pick; ownedId: string | null }
   /** See `useFileDrop`, which also takes the drop. */
   | { kind: 'files' };
 

@@ -113,6 +113,7 @@ impl Track {
             cover_url: self.album.cover_medium,
             cover_xl_url: self.album.cover_xl,
             preview_url: self.preview.filter(|s| !s.is_empty()),
+            source_key: None,
         }
     }
 }

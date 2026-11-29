@@ -164,6 +164,11 @@ pub(super) fn finish(app: &AppHandle, id: Uuid, result: AppResult<()>) {
 async fn run(app: &AppHandle, id: Uuid, slot: OwnedSemaphorePermit) -> AppResult<()> {
     let store = app.state::<JobStore>();
     let job = store.get(id)?;
+    // A track picked from search results is downloaded as it was found.
+    if job.origin.is_picked() {
+        let _slot = slot;
+        return super::picked::run(app, id, None).await;
+    }
 
     let meta = match job.metadata {
         Some(meta) => meta,
@@ -446,16 +451,27 @@ async fn existing_copy(
 /// Times a source is tried again after Soulseek's connection dropped under it.
 const MAX_RECONNECTS: usize = 2;
 
-/// Downloads one candidate, then tags and files it. Marks the candidate as
-/// failed on error so the UI can show which sources were tried; not when
-/// it was Soulseek's connection that failed, which is waited for and the
-/// source tried again.
+/// Downloads one candidate, then tags and files it.
 async fn attempt(app: &AppHandle, id: Uuid, index: usize) -> AppResult<()> {
+    let job = app.state::<JobStore>().get(id)?;
+    if job.origin.is_picked() {
+        return super::picked::run(app, id, Some(index)).await;
+    }
+    let downloaded = fetch(app, id, index).await?;
+    let meta = job.metadata.unwrap_or_else(|| TrackMetadata::from_request(&job.request));
+    complete(app, id, downloaded, meta, job.replaces, TagMode::Replace, |_| {}).await
+}
+
+/// Downloads one candidate into the job's staging folder. Marks the
+/// candidate as failed on error so the UI can show which sources were
+/// tried; not when it was Soulseek's connection that failed, which is
+/// waited for and the source tried again.
+pub(super) async fn fetch(app: &AppHandle, id: Uuid, index: usize) -> AppResult<PathBuf> {
     let mut reconnects = 0;
     let result = loop {
         // Asked for each time: a client whose connection dropped stays closed.
         let result = match app.state::<Soulseek>().wait_until_online(ONLINE_WAIT).await {
-            Ok(client) => try_candidate(app, id, &client, index).await,
+            Ok(client) => fetch_from(app, id, &client, index).await,
             Err(e) => Err(e),
         };
         match result {
@@ -481,22 +497,18 @@ async fn attempt(app: &AppHandle, id: Uuid, index: usize) -> AppResult<()> {
     result
 }
 
-async fn try_candidate(app: &AppHandle, id: Uuid, client: &Arc<SoulseekClient>, index: usize) -> AppResult<()> {
+async fn fetch_from(app: &AppHandle, id: Uuid, client: &Arc<SoulseekClient>, index: usize) -> AppResult<PathBuf> {
     let store = app.state::<JobStore>();
     let job = store.get(id)?;
     let candidate = job.candidates.get(index).cloned().ok_or_else(|| AppError::Validation("Unknown source".into()))?;
-    let meta = job.metadata.unwrap_or_else(|| TrackMetadata::from_request(&job.request));
-
     store.update(app, id, |j| {
         j.status = JobStatus::Downloading;
+        j.source = JobSource::Soulseek;
         j.active_candidate = Some(index);
         j.progress = None;
         j.error = None;
     })?;
-
-    let downloaded = download(app, id, client, &candidate).await?;
-
-    complete(app, id, downloaded, meta, job.replaces, |_| {}).await
+    download(app, id, client, &candidate).await
 }
 
 /// Tags a download, files it into the library and hands it to the
@@ -509,6 +521,7 @@ pub(super) async fn complete(
     src: PathBuf,
     meta: TrackMetadata,
     replaces: Option<PathBuf>,
+    mode: TagMode,
     note: impl FnOnce(&mut crate::state::Job),
 ) -> AppResult<()> {
     let filing = app.state::<JobStore>().update(app, id, |j| {
@@ -526,7 +539,7 @@ pub(super) async fn complete(
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let dest = file_into_library(&app, id, src, meta, replaces.clone()).await?;
+        let dest = file_into_library(&app, id, src, meta, replaces.clone(), mode).await?;
         info!("Job {id} completed: {}", dest.display());
         let playlist_id = app.state::<JobStore>().update(&app, id, |j| {
             j.status = JobStatus::Completed;
@@ -630,6 +643,7 @@ async fn file_into_library(
     src: PathBuf,
     meta: TrackMetadata,
     replaces: Option<PathBuf>,
+    mode: TagMode,
 ) -> AppResult<PathBuf> {
     let cover = app.state::<Sources>().fetch_cover(&meta.cover_art_urls).await;
     let settings = app.state::<SettingsState>().snapshot();
@@ -637,7 +651,7 @@ async fn file_into_library(
     let ext = library::extension(&src);
 
     let dest = library::blocking(move || {
-        library::write_tags(&src, &meta, cover.as_deref(), TagMode::Replace)?;
+        library::write_tags(&src, &meta, cover.as_deref(), mode)?;
         let dest = library::library_path(&settings.music_dir, &relative, &ext);
         let Some(old) = replaces.filter(|old| old.is_file()) else {
             return library::move_file(&src, dest);
