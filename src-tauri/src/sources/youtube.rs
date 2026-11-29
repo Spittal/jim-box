@@ -32,7 +32,13 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 /// Browsers yt-dlp can read YouTube cookies from, for Premium's 256 kbps stream.
 #[cfg(target_os = "macos")]
 pub const COOKIE_BROWSERS: &[&str] = &["safari", "chrome", "edge", "firefox", "brave", "vivaldi"];
-#[cfg(not(target_os = "macos"))]
+/// Only Firefox on Windows: Chrome encrypts its cookies with a key only
+/// Chrome can get since version 127, and Edge, Brave and Vivaldi have
+/// followed, so yt-dlp can't read them
+/// (https://github.com/yt-dlp/yt-dlp/issues/10927).
+#[cfg(windows)]
+pub const COOKIE_BROWSERS: &[&str] = &["firefox"];
+#[cfg(not(any(target_os = "macos", windows)))]
 pub const COOKIE_BROWSERS: &[&str] = &["chrome", "edge", "firefox", "brave", "vivaldi"];
 
 /// An upload, as yt-dlp describes it. Songs on YouTube Music have `track`,
@@ -87,6 +93,9 @@ pub struct Downloaded {
     pub format_id: String,
     /// Average bitrate in kbps, as YouTube reports it.
     pub kbps: Option<u32>,
+    /// Why it was downloaded signed out, when yt-dlp couldn't read the
+    /// browser's cookies.
+    pub cookies_error: Option<String>,
 }
 
 pub struct YtDlp {
@@ -128,28 +137,39 @@ impl YtDlp {
         Ok(out.lines().filter_map(|line| serde_json::from_str(line).ok()).collect())
     }
 
-    /// Downloads an upload's AAC audio into `dir`, as is (no re-encoding).
-    /// Downloads a song's AAC stream. Signed in first, for Premium's 256
-    /// kbps; if that offers no audio at all, which happens when yt-dlp can't
-    /// solve the signed-in player's challenges, signed out for 128 kbps.
+    /// Downloads a song's AAC stream into `dir`, as is (no re-encoding).
+    /// Signed in first, for Premium's 256 kbps; signed out for 128 kbps if
+    /// yt-dlp can't read the browser's cookies (Chrome and the browsers
+    /// built on it lock them to themselves on Windows), or if signed in
+    /// offers no audio at all, which happens when yt-dlp can't solve the
+    /// signed-in player's challenges.
     pub async fn download(
         &self,
         id: &str,
         dir: &Path,
         mut on_progress: impl FnMut(DownloadProgress),
     ) -> AppResult<Downloaded> {
-        let signed_in = self.cookies_browser.as_deref();
-        match self.fetch(id, dir, signed_in, &mut on_progress).await? {
-            Ok(done) => Ok(done),
-            Err(stderr) if signed_in.is_some() && no_audio_offered(&stderr) => {
-                warn!("yt-dlp offered no audio for {id} signed in; trying signed out");
-                match self.fetch(id, dir, None, &mut on_progress).await? {
-                    Ok(done) => Ok(done),
-                    Err(stderr) => Err(AppError::Youtube(error_message(&stderr, "The download failed"))),
-                }
-            }
-            Err(stderr) => Err(AppError::Youtube(error_message(&stderr, "The download failed"))),
-        }
+        let failed = |stderr: &str| AppError::Youtube(error_message(stderr, "The download failed"));
+        let Some(browser) = self.cookies_browser.as_deref() else {
+            return self.fetch(id, dir, None, &mut on_progress).await?.map_err(|e| failed(&e));
+        };
+        let stderr = match self.fetch(id, dir, Some(browser), &mut on_progress).await? {
+            Ok(done) => return Ok(done),
+            Err(stderr) => stderr,
+        };
+        let cookies_error = if cookies_unreadable(&stderr) {
+            let reason = error_message(&stderr, "yt-dlp couldn't read them");
+            warn!("yt-dlp couldn't read {browser}'s cookies for {id} ({reason}); trying signed out");
+            Some(reason)
+        } else if no_audio_offered(&stderr) {
+            warn!("yt-dlp offered no audio for {id} signed in; trying signed out");
+            None
+        } else {
+            return Err(failed(&stderr));
+        };
+        let mut done = self.fetch(id, dir, None, &mut on_progress).await?.map_err(|e| failed(&e))?;
+        done.cookies_error = cookies_error;
+        Ok(done)
     }
 
     /// One yt-dlp run: the file, or yt-dlp's stderr if it failed.
@@ -306,13 +326,29 @@ fn parse_done(line: &str) -> Option<Downloaded> {
     let format_id = fields.next()?.to_string();
     let kbps = fields.next()?.parse::<f64>().ok().map(|k| k.round() as u32);
     let path = PathBuf::from(fields.next()?);
-    Some(Downloaded { path, format_id, kbps })
+    Some(Downloaded { path, format_id, kbps, cookies_error: None })
 }
 
 /// Whether yt-dlp failed because the upload offered no audio stream to
 /// pick, rather than for a reason another try wouldn't change.
 fn no_audio_offered(stderr: &str) -> bool {
     stderr.contains("Requested format is not available") || stderr.contains("Only images are available")
+}
+
+/// Whether yt-dlp gave up before downloading because it couldn't read the
+/// browser's cookies: the database is missing or locked, or the cookies are
+/// encrypted with a key it can't get, as Chrome's are on Windows since
+/// Chrome 127 (https://github.com/yt-dlp/yt-dlp/issues/10927).
+fn cookies_unreadable(stderr: &str) -> bool {
+    let Some(error) = stderr.lines().rev().find_map(|l| l.strip_prefix("ERROR: ")) else {
+        return false;
+    };
+    // Not YouTube's "Sign in to confirm… Use --cookies-from-browser", which
+    // comes from the extractor and starts "[youtube] id:".
+    !error.starts_with('[')
+        && ["cookie database", "cookies database", "DPAPI", "failed to load cookies", "Local State", "keyring"]
+            .iter()
+            .any(|needle| error.contains(needle))
 }
 
 /// yt-dlp's last error line, without its "ERROR: [youtube] id:" prefix.
@@ -368,5 +404,21 @@ mod tests {
                       ERROR: [youtube] ESwLpex18mo: Requested format is not available. Use --list-formats\n";
         assert!(no_audio_offered(stderr));
         assert!(!no_audio_offered("ERROR: [youtube] x: Sign in to confirm your age"));
+    }
+
+    #[test]
+    fn spots_cookies_yt_dlp_cant_read() {
+        let dpapi = "ERROR: Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info\n\
+                     ERROR: Failed to decrypt with DPAPI. See  https://github.com/yt-dlp/yt-dlp/issues/10927  for more info\n";
+        assert!(cookies_unreadable(dpapi));
+        assert!(cookies_unreadable(
+            "ERROR: Could not copy Chrome cookie database. See  https://github.com/yt-dlp/yt-dlp/issues/7271  for more info"
+        ));
+        assert!(cookies_unreadable(r#"ERROR: could not find firefox cookies database in C:\Users\x\AppData"#));
+        assert!(!cookies_unreadable(
+            "ERROR: [youtube] GftZ601-pXs: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies"
+        ));
+        assert!(!cookies_unreadable("ERROR: [youtube] x: Requested format is not available"));
+        assert!(!cookies_unreadable(""));
     }
 }

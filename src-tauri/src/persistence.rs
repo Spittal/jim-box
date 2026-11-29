@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use tauri::{AppHandle, Manager};
-use tracing::error;
+use tracing::{error, warn};
 use uuid::Uuid;
 
 use crate::error::AppResult;
@@ -20,6 +20,7 @@ use crate::libraries::{KnownLibrary, OpenLibrary};
 use crate::library;
 use crate::playlist::PlaylistMatch;
 use crate::rekordbox::Arrival;
+use crate::sources::youtube;
 use crate::state::{Job, Settings};
 
 const STORE_FILE: &str = "config.json";
@@ -233,6 +234,14 @@ pub fn load_settings(app: &AppHandle, default_music_dir: impl FnOnce() -> AppRes
     let account = load_account(app);
     settings.soulseek_username = account.soulseek_username;
     settings.youtube_cookies_browser = account.youtube_cookies_browser;
+    // A browser chosen before it stopped being offered (Chrome and the
+    // browsers built on it, on Windows) would fail every signed-in download
+    // and every settings save.
+    if let Some(browser) = settings.youtube_cookies_browser.take_if(|b| !youtube::COOKIE_BROWSERS.contains(&b.as_str()))
+    {
+        warn!("No longer signing in to YouTube with {browser}'s cookies: yt-dlp can't read them here");
+        save_account(app, &Account::of(&settings));
+    }
     if let Some(old) = settings.legacy_path_template.take() {
         settings.paths.default = library::convert_legacy_template(&old);
         save_settings(app, &settings);

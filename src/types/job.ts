@@ -46,6 +46,8 @@ export interface YoutubeSource {
   lengthSecs: number | null;
   /** kbps once downloaded: about 256 with Premium cookies, else 128. */
   bitRate: number | null;
+  /** Why it was downloaded signed out though a browser is chosen: yt-dlp couldn't read its cookies. */
+  cookiesError?: string | null;
 }
 
 /** A YouTube Music upload that matched the track, to download or pick by hand. */

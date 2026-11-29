@@ -224,10 +224,11 @@ async fn download(app: &AppHandle, id: Uuid, index: usize, meta: &TrackMetadata)
     };
     info!("Job {id}: got format {} at {:?} kbps", downloaded.format_id, downloaded.kbps);
 
-    let kbps = downloaded.kbps;
+    let (kbps, cookies_error) = (downloaded.kbps, downloaded.cookies_error);
     let done = complete(app, id, downloaded.path, meta.clone(), None, move |j| {
         if let Some(yt) = j.youtube.as_mut() {
             yt.bit_rate = kbps;
+            yt.cookies_error = cookies_error;
         }
     })
     .await;

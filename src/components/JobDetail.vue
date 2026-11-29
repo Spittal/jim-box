@@ -283,7 +283,11 @@ async function remove() {
         Downloaded as AAC {{ job.youtube.bitRate }} kbps.
         <template v-if="job.youtube.bitRate < 200">
           YouTube gave the 128 kbps stream.
-          <template v-if="settingsStore.settings?.youtubeCookiesBrowser">
+          <template v-if="job.youtube.cookiesError">
+            yt-dlp couldn't read your browser's cookies to sign in ({{ job.youtube.cookiesError }}), so it downloaded
+            signed out. Choose another browser in Settings; on Windows, Firefox.
+          </template>
+          <template v-else-if="settingsStore.settings?.youtubeCookiesBrowser">
             Either the account you're signed in with doesn't have Premium, or yt-dlp couldn't get the audio signed
             in and downloaded it signed out. Updating yt-dlp may fix the second.
           </template>

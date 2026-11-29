@@ -78,6 +78,10 @@ pub struct YoutubeSource {
     pub length_secs: Option<u32>,
     /// kbps once downloaded: about 256 with Premium cookies, else 128.
     pub bit_rate: Option<u32>,
+    /// Why it was downloaded signed out though a browser is chosen to sign
+    /// in with: yt-dlp couldn't read that browser's cookies.
+    #[serde(default)]
+    pub cookies_error: Option<String>,
 }
 
 /// A YouTube Music upload that matched the job's track, to download
@@ -104,6 +108,7 @@ impl YoutubeMatch {
             url: self.url.clone(),
             length_secs: self.length_secs,
             bit_rate: None,
+            cookies_error: None,
         }
     }
 }

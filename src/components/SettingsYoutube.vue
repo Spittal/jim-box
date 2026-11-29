@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import SettingsSection from '@/components/SettingsSection.vue';
 import { useSettingsStore } from '@/stores/settings';
 import { useSettingsSave } from '@/composables/useSettingsSave';
-import { isMac } from '@/platform';
+import { isMac, isWindows } from '@/platform';
 import type { CookieBrowser, YtDlpInfo } from '@/types/settings';
 
 const { settings } = storeToRefs(useSettingsStore());
@@ -22,8 +22,12 @@ const allBrowsers: { id: CookieBrowser; label: string }[] = [
   { id: 'brave', label: 'Brave' },
   { id: 'vivaldi', label: 'Vivaldi' },
 ];
-// Safari is only on macOS (see COOKIE_BROWSERS in sources/youtube.rs).
-const browsers = allBrowsers.filter((b) => isMac || b.id !== 'safari');
+// As COOKIE_BROWSERS in sources/youtube.rs: Safari is only on macOS, and on
+// Windows yt-dlp can only read Firefox's cookies.
+const browsers = allBrowsers.filter((b) => {
+  if (isWindows) return b.id === 'firefox';
+  return isMac || b.id !== 'safari';
+});
 
 onMounted(async () => {
   try {
@@ -70,9 +74,9 @@ function setBrowser(value: string) {
           Chrome, Edge, Brave and Vivaldi make macOS ask to allow access to their keychain item; choose Always Allow.
           Safari needs Full Disk Access for Jim Box in System Settings.
         </template>
-        <template v-else>
-          Firefox is the reliable choice on Windows: Chrome, Edge, Brave and Vivaldi lock their cookies to
-          themselves, so yt-dlp often can't read them.
+        <template v-else-if="isWindows">
+          Only Firefox works on Windows: Chrome, Edge, Brave and Vivaldi lock their cookies to themselves, so yt-dlp
+          can't read them.
         </template>
       </span>
     </label>
