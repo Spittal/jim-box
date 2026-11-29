@@ -43,9 +43,7 @@ pub async fn change_music_dir(app: &AppHandle, new_dir: PathBuf) -> AppResult<Re
         return Ok(RelocateReport { moved: 0, failed: Vec::new() });
     }
     if new_dir.starts_with(&old_dir) || old_dir.starts_with(&new_dir) {
-        return Err(AppError::Validation(
-            "The new folder can't be inside the current one, or contain it".into(),
-        ));
+        return Err(AppError::Validation("The new folder can't be inside the current one, or contain it".into()));
     }
     let jobs = app.state::<JobStore>();
     let library = app.state::<LibraryStore>();
@@ -123,7 +121,12 @@ fn relocate(
             Ok(dest) => {
                 report.moved += 1;
                 if tracks.contains(&file) {
-                    let arrival = Arrival { path: dest.clone(), replaces: Some(file.clone()), moved_only: true, ..Default::default() };
+                    let arrival = Arrival {
+                        path: dest.clone(),
+                        replaces: Some(file.clone()),
+                        moved_only: true,
+                        ..Default::default()
+                    };
                     ingest::queue(app, vec![arrival]);
                 }
                 moved.push((file, dest));

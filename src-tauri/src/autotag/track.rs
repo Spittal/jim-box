@@ -25,9 +25,7 @@ pub fn best_match(results: &[TrackRequest], hint: &TrackHint) -> Option<(usize, 
             }
             let result_artist = normalize(&r.artist);
             let artist_matches = !artist.is_empty()
-                && (result_artist == artist
-                    || result_artist.contains(&artist)
-                    || artist.contains(&result_artist));
+                && (result_artist == artist || result_artist.contains(&artist) || artist.contains(&result_artist));
             let diff = hint.duration_secs.map(|d| d.abs_diff(r.duration_secs));
             if diff.is_some_and(|d| d > MAX_LENGTH_DIFF_SECS) {
                 return None;
@@ -56,8 +54,8 @@ pub fn pick_recording<'a>(recordings: &'a [RecordingRef], hint: &TrackHint) -> O
     let target_ms = hint.duration_secs.unwrap_or_default() * 1000;
     recordings.iter().min_by_key(|r| {
         let words = version_words(&r.title);
-        let mismatch = words.iter().filter(|w| !wanted.contains(w)).count()
-            + wanted.iter().filter(|w| !words.contains(w)).count();
+        let mismatch =
+            words.iter().filter(|w| !wanted.contains(w)).count() + wanted.iter().filter(|w| !words.contains(w)).count();
         (mismatch, r.length_ms.map_or(u32::MAX, |l| l.abs_diff(target_ms)))
     })
 }
@@ -90,11 +88,19 @@ mod tests {
 
     #[test]
     fn picks_the_recording_matching_the_requested_version() {
-        let rec = |id: &str, title: &str, length| RecordingRef { id: id.into(), title: title.into(), length_ms: Some(length) };
-        let doobies = [rec("5.1", "Long Train Runnin’ (5.1 mix)", 207_000), rec("stereo", "Long Train Runnin’", 207_266)];
+        let rec = |id: &str, title: &str, length| RecordingRef {
+            id: id.into(),
+            title: title.into(),
+            length_ms: Some(length),
+        };
+        let doobies =
+            [rec("5.1", "Long Train Runnin’ (5.1 mix)", 207_000), rec("stereo", "Long Train Runnin’", 207_266)];
         assert_eq!(pick_recording(&doobies, &hint("Long Train Runnin'", "", Some(207))).unwrap().id, "stereo");
         let foxx = [rec("album", "Blame It", 290_000), rec("club", "Blame It (club mix)", 289_746)];
-        assert_eq!(pick_recording(&foxx, &hint("Blame It (feat. T-Pain) (Club Mix)", "", Some(290))).unwrap().id, "club");
+        assert_eq!(
+            pick_recording(&foxx, &hint("Blame It (feat. T-Pain) (Club Mix)", "", Some(290))).unwrap().id,
+            "club"
+        );
     }
 
     #[test]

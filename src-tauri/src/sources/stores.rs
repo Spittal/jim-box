@@ -164,8 +164,11 @@ impl Stores {
         // to a track link is a single named after it.
         let releases = self.qobuz_search(&format!("{} {}", query.artist, query.title)).await?;
         let by_artist = releases.iter().filter(|a| same_artist(&a.artist, &query.artist));
-        Ok(best_title_match(by_artist, &query.title, |a| &a.title)
-            .map(|single| BuyLink { store: "Qobuz".into(), kind: LinkKind::Single, url: single.url.clone() }))
+        Ok(best_title_match(by_artist, &query.title, |a| &a.title).map(|single| BuyLink {
+            store: "Qobuz".into(),
+            kind: LinkKind::Single,
+            url: single.url.clone(),
+        }))
     }
 
     /// Albums from Qobuz's search page, which has no public API.
@@ -182,7 +185,12 @@ impl Stores {
         self.qobuz_locale
             .get_or_init(|| async {
                 let detected = match self.http.get(QOBUZ).send().await {
-                    Ok(res) => res.url().path_segments().and_then(|mut s| s.next()).filter(|s| is_locale(s)).map(str::to_string),
+                    Ok(res) => res
+                        .url()
+                        .path_segments()
+                        .and_then(|mut s| s.next())
+                        .filter(|s| is_locale(s))
+                        .map(str::to_string),
                     Err(e) => {
                         warn!("Couldn't detect the Qobuz store: {e}");
                         None
@@ -523,10 +531,7 @@ mod tests {
             link("Bandcamp", LinkKind::Album),
         ]);
         let got: Vec<_> = best.iter().map(|l| (l.store.as_str(), l.kind)).collect();
-        assert_eq!(
-            got,
-            vec![("Bandcamp", LinkKind::Album), ("Qobuz", LinkKind::Album), ("Beatport", LinkKind::Album)]
-        );
+        assert_eq!(got, vec![("Bandcamp", LinkKind::Album), ("Qobuz", LinkKind::Album), ("Beatport", LinkKind::Album)]);
         assert_eq!(best[0].url, "Bandcamp-Album");
     }
 
@@ -550,4 +555,3 @@ mod tests {
         assert!(links.iter().any(|l| l.store == "Qobuz" && l.kind == LinkKind::Album));
     }
 }
-

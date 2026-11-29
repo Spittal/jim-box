@@ -57,10 +57,7 @@ struct Album {
 
 impl Deezer {
     pub fn new(http: reqwest::Client) -> Self {
-        Self {
-            http,
-            last_request: Mutex::new(None),
-        }
+        Self { http, last_request: Mutex::new(None) }
     }
 
     async fn throttle(&self) {
@@ -85,7 +82,8 @@ impl Deezer {
             .json()
             .await?;
         if let Some(error) = res.error {
-            let message = error.get("message").and_then(|m| m.as_str()).map_or_else(|| error.to_string(), str::to_owned);
+            let message =
+                error.get("message").and_then(|m| m.as_str()).map_or_else(|| error.to_string(), str::to_owned);
             return Err(crate::error::AppError::Validation(format!("Deezer refused the search: {message}")));
         }
         Ok(res.data.into_iter().map(Track::into_request).collect())
@@ -94,14 +92,7 @@ impl Deezer {
     /// Full track details, which include track/disc numbers and release date.
     pub async fn track(&self, id: u64) -> AppResult<TrackRequest> {
         self.throttle().await;
-        let track: Track = self
-            .http
-            .get(format!("{API}/track/{id}"))
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+        let track: Track = self.http.get(format!("{API}/track/{id}")).send().await?.error_for_status()?.json().await?;
         Ok(track.into_request())
     }
 }

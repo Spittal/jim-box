@@ -9,9 +9,7 @@
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 
-use rbl_db::write::{
-    backups_in, CueRevision, CueRow, TrackField, Writer, ATTRIBUTE_FOLDER, ATTRIBUTE_PLAYLIST, ROOT,
-};
+use rbl_db::write::{backups_in, CueRevision, CueRow, TrackField, Writer, ATTRIBUTE_FOLDER, ATTRIBUTE_PLAYLIST, ROOT};
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 
@@ -27,19 +25,42 @@ const MAX_BACKUPS: usize = 10;
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Edit {
     /// Creates a playlist or folder, at the top level when `parent_id` is None.
-    CreatePlaylist { name: String, parent_id: Option<String>, folder: bool },
-    RenamePlaylist { id: String, name: String },
+    CreatePlaylist {
+        name: String,
+        parent_id: Option<String>,
+        folder: bool,
+    },
+    RenamePlaylist {
+        id: String,
+        name: String,
+    },
     /// Deletes a playlist, or a folder and everything in it. Tracks stay in
     /// the collection.
-    DeletePlaylist { id: String },
+    DeletePlaylist {
+        id: String,
+    },
     /// Moves a playlist or folder under `parent_id` (None for the top level),
     /// to `index` among its children or the end.
-    MovePlaylist { id: String, parent_id: Option<String>, index: Option<usize> },
+    MovePlaylist {
+        id: String,
+        parent_id: Option<String>,
+        index: Option<usize>,
+    },
     /// Appends tracks to a playlist, skipping any already in it.
-    AddTracks { playlist_id: String, track_ids: Vec<String> },
-    RemoveTracks { playlist_id: String, track_ids: Vec<String> },
+    AddTracks {
+        playlist_id: String,
+        track_ids: Vec<String>,
+    },
+    RemoveTracks {
+        playlist_id: String,
+        track_ids: Vec<String>,
+    },
     /// Moves tracks within a playlist to just before `before`, or to the end.
-    MoveTracks { playlist_id: String, track_ids: Vec<String>, before: Option<String> },
+    MoveTracks {
+        playlist_id: String,
+        track_ids: Vec<String>,
+        before: Option<String>,
+    },
     /// Takes tracks out of the collection and every playlist. Their files
     /// stay, unless `trash_files` sends them to the Trash too.
     DeleteTracks {
@@ -47,29 +68,64 @@ pub enum Edit {
         #[serde(default)]
         trash_files: bool,
     },
-    SetRating { track_id: String, stars: u8 },
+    SetRating {
+        track_id: String,
+        stars: u8,
+    },
     /// rekordbox's colour, 1 to 8; 0 clears it.
-    SetColor { track_id: String, color: u8 },
-    SetComment { track_id: String, comment: String },
+    SetColor {
+        track_id: String,
+        color: u8,
+    },
+    SetComment {
+        track_id: String,
+        comment: String,
+    },
     /// A text field: title, artist, album, genre, label, year, key, bpm…
-    SetField { track_id: String, field: String, value: String },
+    SetField {
+        track_id: String,
+        field: String,
+        value: String,
+    },
     /// Sets a cue, or a loop when `end_ms` is given: on a hot cue pad (0 for
     /// A), replacing what was on it, or as a memory cue when `slot` is None.
-    AddCue { track_id: String, slot: Option<u8>, position_ms: u32, end_ms: Option<u32> },
-    DeleteCue { cue_id: String },
-    NameCue { cue_id: String, comment: String },
+    AddCue {
+        track_id: String,
+        slot: Option<u8>,
+        position_ms: u32,
+        end_ms: Option<u32>,
+    },
+    DeleteCue {
+        cue_id: String,
+    },
+    NameCue {
+        cue_id: String,
+        comment: String,
+    },
     /// Changes a track's beat grid, in its analysis files: all of it, or
     /// from the beat nearest `from_ms` onward.
-    Grid { track_id: String, change: GridChange, from_ms: Option<u32> },
+    Grid {
+        track_id: String,
+        change: GridChange,
+        from_ms: Option<u32>,
+    },
     /// Gives a track another of the grids its analysis made, to try: the
     /// one it chose, or either detector's own.
-    UseGrid { track_id: String, source: super::GridSource },
+    UseGrid {
+        track_id: String,
+        source: super::GridSource,
+    },
     /// Sets or clears rekordbox's analysis lock, which keeps a track's beat
     /// grid from being changed or analysed over.
-    LockAnalysis { track_id: String, locked: bool },
+    LockAnalysis {
+        track_id: String,
+        locked: bool,
+    },
     /// Several of a track's ratings, colours, comments or fields set at once,
     /// as for tracks selected together: made in one write, and undone as one.
-    Several { edits: Vec<Edit> },
+    Several {
+        edits: Vec<Edit>,
+    },
 }
 
 /// The library after a change.
@@ -123,23 +179,35 @@ impl Edit {
     pub fn map_ids(self, f: &mut impl FnMut(String) -> String) -> Self {
         let all = |ids: Vec<String>, f: &mut dyn FnMut(String) -> String| ids.into_iter().map(f).collect::<Vec<_>>();
         match self {
-            Self::CreatePlaylist { name, parent_id, folder } => Self::CreatePlaylist { name, parent_id: parent_id.map(&mut *f), folder },
+            Self::CreatePlaylist { name, parent_id, folder } => {
+                Self::CreatePlaylist { name, parent_id: parent_id.map(&mut *f), folder }
+            }
             Self::RenamePlaylist { id, name } => Self::RenamePlaylist { id: f(id), name },
             Self::DeletePlaylist { id } => Self::DeletePlaylist { id: f(id) },
-            Self::MovePlaylist { id, parent_id, index } => Self::MovePlaylist { id: f(id), parent_id: parent_id.map(&mut *f), index },
-            Self::AddTracks { playlist_id, track_ids } => Self::AddTracks { playlist_id: f(playlist_id), track_ids: all(track_ids, f) },
-            Self::RemoveTracks { playlist_id, track_ids } => Self::RemoveTracks { playlist_id: f(playlist_id), track_ids: all(track_ids, f) },
+            Self::MovePlaylist { id, parent_id, index } => {
+                Self::MovePlaylist { id: f(id), parent_id: parent_id.map(&mut *f), index }
+            }
+            Self::AddTracks { playlist_id, track_ids } => {
+                Self::AddTracks { playlist_id: f(playlist_id), track_ids: all(track_ids, f) }
+            }
+            Self::RemoveTracks { playlist_id, track_ids } => {
+                Self::RemoveTracks { playlist_id: f(playlist_id), track_ids: all(track_ids, f) }
+            }
             Self::MoveTracks { playlist_id, track_ids, before } => Self::MoveTracks {
                 playlist_id: f(playlist_id),
                 track_ids: all(track_ids, f),
                 before: before.map(&mut *f),
             },
-            Self::DeleteTracks { track_ids, trash_files } => Self::DeleteTracks { track_ids: all(track_ids, f), trash_files },
+            Self::DeleteTracks { track_ids, trash_files } => {
+                Self::DeleteTracks { track_ids: all(track_ids, f), trash_files }
+            }
             Self::SetRating { track_id, stars } => Self::SetRating { track_id: f(track_id), stars },
             Self::SetColor { track_id, color } => Self::SetColor { track_id: f(track_id), color },
             Self::SetComment { track_id, comment } => Self::SetComment { track_id: f(track_id), comment },
             Self::SetField { track_id, field, value } => Self::SetField { track_id: f(track_id), field, value },
-            Self::AddCue { track_id, slot, position_ms, end_ms } => Self::AddCue { track_id: f(track_id), slot, position_ms, end_ms },
+            Self::AddCue { track_id, slot, position_ms, end_ms } => {
+                Self::AddCue { track_id: f(track_id), slot, position_ms, end_ms }
+            }
             Self::DeleteCue { cue_id } => Self::DeleteCue { cue_id: f(cue_id) },
             Self::NameCue { cue_id, comment } => Self::NameCue { cue_id: f(cue_id), comment },
             Self::Grid { track_id, change, from_ms } => Self::Grid { track_id: f(track_id), change, from_ms },
@@ -328,10 +396,7 @@ impl Collection {
     /// Opens the library for one piece of work, closes it, and reads it
     /// again (even after a failure, so the view shows what is there).
     /// `work` gets the library as it was read before. Blocking.
-    pub(super) fn write<T>(
-        &self,
-        work: impl FnOnce(&mut Writer, &rbl_index::Library) -> AppResult<T>,
-    ) -> AppResult<T> {
+    pub(super) fn write<T>(&self, work: impl FnOnce(&mut Writer, &rbl_index::Library) -> AppResult<T>) -> AppResult<T> {
         self.write_then(true, work)
     }
 
@@ -493,9 +558,8 @@ impl Collection {
                     return Err(AppError::Validation("That isn't one of rekordbox's colours".into()));
                 }
                 let id = color.to_string();
-                let (_, change) = writer
-                    .set_color_with_undo(&track_id, (color > 0).then_some(id.as_str()))
-                    .map_err(rekordbox_err)?;
+                let (_, change) =
+                    writer.set_color_with_undo(&track_id, (color > 0).then_some(id.as_str())).map_err(rekordbox_err)?;
                 steps.push(Step::Track(change));
             }
             Edit::SetComment { track_id, comment } => {
@@ -555,12 +619,17 @@ impl Collection {
                 })?);
             }
             Edit::UseGrid { track_id, source } => {
-                let grid = self
-                    .grids
-                    .choice(&track_id, source)
-                    .ok_or_else(|| AppError::Validation("That grid wasn't kept. Analyse the track again to have it.".into()))?;
+                let grid = self.grids.choice(&track_id, source).ok_or_else(|| {
+                    AppError::Validation("That grid wasn't kept. Analyse the track again to have it.".into())
+                })?;
                 steps.extend(self.regrid(writer, index, &track_id, |writer| {
-                    prepare::change_grid(writer, index, &track_id, prepare::GridChange::Restore { beats: grid.beats }, None)?;
+                    prepare::change_grid(
+                        writer,
+                        index,
+                        &track_id,
+                        prepare::GridChange::Restore { beats: grid.beats },
+                        None,
+                    )?;
                     self.grids.switched(&track_id, source);
                     Ok(())
                 })?);
@@ -638,10 +707,7 @@ fn moved_order(
         .ok()
         .and_then(|id| playlists.index_of(id))
         .ok_or_else(|| AppError::Rekordbox("That playlist no longer exists".into()))?;
-    let current: Vec<String> = playlists.members[at]
-        .iter()
-        .map(|&row| index.ids[row as usize].to_string())
-        .collect();
+    let current: Vec<String> = playlists.members[at].iter().map(|&row| index.ids[row as usize].to_string()).collect();
     let moved: Vec<&String> = moved.iter().filter(|id| current.contains(id)).collect();
     let mut order: Vec<String> = current.iter().filter(|id| !moved.contains(id)).cloned().collect();
     // A drop onto one of the moved tracks itself lands where that track was.
@@ -725,9 +791,7 @@ mod tests {
         assert_eq!((node.name.as_str(), node.kind, node.count), ("Warm up", PlaylistKind::Playlist, Some(0)));
 
         collection.edit(Edit::RenamePlaylist { id: list.clone(), name: "Opening".into() }).unwrap();
-        collection
-            .edit(Edit::MovePlaylist { id: list.clone(), parent_id: Some(folder.clone()), index: None })
-            .unwrap();
+        collection.edit(Edit::MovePlaylist { id: list.clone(), parent_id: Some(folder.clone()), index: None }).unwrap();
         let nodes = collection.playlists().unwrap();
         let node = nodes.iter().find(|n| n.id == list).unwrap();
         assert_eq!((node.name.as_str(), node.parent_id.as_deref(), node.depth), ("Opening", Some(folder.as_str()), 1));
@@ -748,7 +812,8 @@ mod tests {
         let added = collection.edit(Edit::AddTracks { playlist_id: list.clone(), track_ids: picked.clone() }).unwrap();
         assert_eq!(added.skipped, 0);
         // Adding again doesn't duplicate, and says how many it left out.
-        let again = collection.edit(Edit::AddTracks { playlist_id: list.clone(), track_ids: picked[..2].to_vec() }).unwrap();
+        let again =
+            collection.edit(Edit::AddTracks { playlist_id: list.clone(), track_ids: picked[..2].to_vec() }).unwrap();
         assert_eq!(again.skipped, 2);
         assert_eq!(ids(&collection, playlist(&list), Sort::TrackNo), picked);
 
@@ -770,9 +835,7 @@ mod tests {
         let expected = vec![picked[1].clone(), picked[2].clone(), picked[3].clone(), picked[0].clone()];
         assert_eq!(ids(&collection, playlist(&list), Sort::TrackNo), expected);
 
-        collection
-            .edit(Edit::RemoveTracks { playlist_id: list.clone(), track_ids: vec![picked[2].clone()] })
-            .unwrap();
+        collection.edit(Edit::RemoveTracks { playlist_id: list.clone(), track_ids: vec![picked[2].clone()] }).unwrap();
         let expected = vec![picked[1].clone(), picked[3].clone(), picked[0].clone()];
         assert_eq!(ids(&collection, playlist(&list), Sort::TrackNo), expected);
         // The track is still in the collection.
@@ -819,9 +882,7 @@ mod tests {
 
         assert!(collection.edit(Edit::SetRating { track_id: id.clone(), stars: 6 }).is_err());
         assert!(collection.edit(Edit::SetColor { track_id: id.clone(), color: 9 }).is_err());
-        assert!(collection
-            .edit(Edit::SetField { track_id: id, field: "path".into(), value: "x".into() })
-            .is_err());
+        assert!(collection.edit(Edit::SetField { track_id: id, field: "path".into(), value: "x".into() }).is_err());
     }
 
     fn undone(collection: &Collection) -> Option<&'static str> {
@@ -848,9 +909,7 @@ mod tests {
         let made = tree(&collection);
         collection.edit(Edit::RenamePlaylist { id: list.clone(), name: "Opening".into() }).unwrap();
         let renamed = tree(&collection);
-        collection
-            .edit(Edit::MovePlaylist { id: list.clone(), parent_id: Some(folder.clone()), index: None })
-            .unwrap();
+        collection.edit(Edit::MovePlaylist { id: list.clone(), parent_id: Some(folder.clone()), index: None }).unwrap();
         let moved = tree(&collection);
         collection.edit(Edit::DeletePlaylist { id: folder.clone() }).unwrap();
         let deleted = tree(&collection);
@@ -894,11 +953,18 @@ mod tests {
         // Adding what is there already changes nothing, and leaves nothing to undo.
         collection.edit(Edit::AddTracks { playlist_id: list.clone(), track_ids: picked[..2].to_vec() }).unwrap();
         collection
-            .edit(Edit::MoveTracks { playlist_id: list.clone(), track_ids: vec![picked[3].clone()], before: Some(picked[0].clone()) })
+            .edit(Edit::MoveTracks {
+                playlist_id: list.clone(),
+                track_ids: vec![picked[3].clone()],
+                before: Some(picked[0].clone()),
+            })
             .unwrap();
         let reordered = members(&list);
         collection
-            .edit(Edit::RemoveTracks { playlist_id: list.clone(), track_ids: vec![picked[1].clone(), picked[2].clone()] })
+            .edit(Edit::RemoveTracks {
+                playlist_id: list.clone(),
+                track_ids: vec![picked[1].clone(), picked[2].clone()],
+            })
             .unwrap();
         let removed = members(&list);
 
@@ -917,7 +983,10 @@ mod tests {
         collection.edit(Edit::AddTracks { playlist_id: other.clone(), track_ids: picked.clone() }).unwrap();
         for id in [&list, &other] {
             collection
-                .edit_in(Edit::RemoveTracks { playlist_id: id.clone(), track_ids: vec![picked[0].clone()] }, Some("one".into()))
+                .edit_in(
+                    Edit::RemoveTracks { playlist_id: id.clone(), track_ids: vec![picked[0].clone()] },
+                    Some("one".into()),
+                )
                 .unwrap();
         }
         assert!(!members(&list).contains(&picked[0]) && !members(&other).contains(&picked[0]));
@@ -936,7 +1005,11 @@ mod tests {
             (r.title, r.artist, r.genre, r.key, r.rating, r.color, r.comment)
         };
         let start = row(&collection);
-        let field = |field: &str, value: &str| Edit::SetField { track_id: id.clone(), field: field.into(), value: value.into() };
+        let field = |field: &str, value: &str| Edit::SetField {
+            track_id: id.clone(),
+            field: field.into(),
+            value: value.into(),
+        };
         let edits = [
             Edit::SetRating { track_id: id.clone(), stars: 4 },
             Edit::SetColor { track_id: id.clone(), color: 3 },

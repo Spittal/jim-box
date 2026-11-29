@@ -58,11 +58,7 @@ pub fn read_file(path: &Path) -> AppResult<ScannedFile> {
         _ => ("Audio", false),
     };
 
-    let tags = file
-        .primary_tag()
-        .or_else(|| file.first_tag())
-        .map(existing_tags)
-        .unwrap_or_default();
+    let tags = file.primary_tag().or_else(|| file.first_tag()).map(existing_tags).unwrap_or_default();
 
     let duration = props.duration().as_secs_f64().round() as u32;
     Ok(ScannedFile {
@@ -81,20 +77,12 @@ pub fn read_cover(path: &Path) -> AppResult<Option<Vec<u8>>> {
     let file = lofty::read_from_path(path).map_err(err)?;
     let pictures = file.tags().iter().flat_map(|tag| tag.pictures());
     let pictures: Vec<&Picture> = pictures.collect();
-    let picture = pictures
-        .iter()
-        .find(|p| p.pic_type() == PictureType::CoverFront)
-        .or_else(|| pictures.first());
+    let picture = pictures.iter().find(|p| p.pic_type() == PictureType::CoverFront).or_else(|| pictures.first());
     Ok(picture.map(|p| p.data().to_vec()))
 }
 
 fn existing_tags(tag: &Tag) -> ExistingTags {
-    let text = |key: ItemKey| {
-        tag.get_string(key)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-    };
+    let text = |key: ItemKey| tag.get_string(key).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
     ExistingTags {
         title: text(ItemKey::TrackTitle),
         artist: text(ItemKey::TrackArtist),

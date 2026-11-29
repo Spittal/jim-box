@@ -40,14 +40,24 @@ pub async fn plugged_libraries(app: AppHandle) -> AppResult<Vec<Plugged>> {
 /// Tracks from one library into another (`to`, None for the master), into
 /// one of its playlists or just its collection.
 #[tauri::command]
-pub async fn move_tracks(app: AppHandle, track_ids: Vec<String>, to: Option<String>, playlist_id: Option<String>) -> AppResult<Moved> {
+pub async fn move_tracks(
+    app: AppHandle,
+    track_ids: Vec<String>,
+    to: Option<String>,
+    playlist_id: Option<String>,
+) -> AppResult<Moved> {
     library::blocking(move || others::move_tracks(&app, &track_ids, to.as_deref(), playlist_id.as_deref())).await
 }
 
 /// Playlists and folders from one library into another, under one of its
 /// folders or at its top level.
 #[tauri::command]
-pub async fn move_playlists(app: AppHandle, playlist_ids: Vec<String>, to: Option<String>, under: Option<String>) -> AppResult<Moved> {
+pub async fn move_playlists(
+    app: AppHandle,
+    playlist_ids: Vec<String>,
+    to: Option<String>,
+    under: Option<String>,
+) -> AppResult<Moved> {
     library::blocking(move || others::move_playlists(&app, &playlist_ids, to.as_deref(), under.as_deref())).await
 }
 

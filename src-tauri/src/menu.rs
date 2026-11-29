@@ -28,9 +28,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         ))
         .build();
 
-    let item = |id: &str, text: &str, accel: &str| {
-        MenuItemBuilder::with_id(id, text).accelerator(accel).build(app)
-    };
+    let item = |id: &str, text: &str, accel: &str| MenuItemBuilder::with_id(id, text).accelerator(accel).build(app);
 
     let app_menu = SubmenuBuilder::new(app, &pkg.name)
         .about(Some(about))
@@ -93,9 +91,7 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         help_menu.set_as_help_menu_for_nsapp()?;
     }
 
-    MenuBuilder::new(app)
-        .items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu, &help_menu])
-        .build()
+    MenuBuilder::new(app).items(&[&app_menu, &file_menu, &edit_menu, &view_menu, &window_menu, &help_menu]).build()
 }
 
 pub fn handle_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {

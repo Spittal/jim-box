@@ -2,12 +2,12 @@
 //! library is synchronous and keeps its own threads; this is the async face
 //! the jobs use.
 
+use soulseek_rs::{Client, SessionLoss};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use soulseek_rs::{Client, SessionLoss};
 use tracing::warn;
 
 use super::types::{SearchResponse, Transfer};
@@ -112,14 +112,21 @@ impl SoulseekClient {
     }
 
     /// Asks the peer for a file, to be saved in `dir` under its own name.
-    pub async fn enqueue(self: &Arc<Self>, username: &str, filename: &str, size: u64, dir: &Path) -> AppResult<Transfer> {
+    pub async fn enqueue(
+        self: &Arc<Self>,
+        username: &str,
+        filename: &str,
+        size: u64,
+        dir: &Path,
+    ) -> AppResult<Transfer> {
         self.check_live()?;
         // Found out here rather than after the wait in the peer's queue.
         if !can_save(filename) {
             return Err(AppError::Soulseek(UNSAVEABLE_NAME.into()));
         }
         let client = self.clone();
-        let (username, filename, dir) = (username.to_string(), filename.to_string(), dir.to_string_lossy().into_owned());
+        let (username, filename, dir) =
+            (username.to_string(), filename.to_string(), dir.to_string_lossy().into_owned());
         // The status channel goes unread: the transfer is followed by polling.
         let (download, _) = blocking(move || client.inner().download(filename, username, size, dir)).await??;
         Ok(Transfer::from(&download))

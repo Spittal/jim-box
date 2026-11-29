@@ -64,7 +64,11 @@ impl FileTrack {
 
     /// The album artist, or the track artist when there's none.
     pub fn credited_artist(&self) -> &str {
-        if self.album_artist.is_empty() { &self.artist } else { &self.album_artist }
+        if self.album_artist.is_empty() {
+            &self.artist
+        } else {
+            &self.album_artist
+        }
     }
 }
 
@@ -115,9 +119,8 @@ pub fn rank_candidates(candidates: Vec<ReleaseSummary>, files: &[FileTrack]) -> 
             unique.push(candidate);
         }
     }
-    unique.sort_by(|a, b| {
-        score(a).total_cmp(&score(b)).then_with(|| earlier_date(a.date.as_deref(), b.date.as_deref()))
-    });
+    unique
+        .sort_by(|a, b| score(a).total_cmp(&score(b)).then_with(|| earlier_date(a.date.as_deref(), b.date.as_deref())));
     unique
 }
 
@@ -205,7 +208,11 @@ fn track_cost(file: &FileTrack, track: &AlbumTrack) -> f64 {
     let index = match file.track_number {
         Some(n) => {
             let same_disc = file.disc_number.is_none_or(|d| d == track.disc);
-            if n == track.position && same_disc { 0.0 } else { 1.0 }
+            if n == track.position && same_disc {
+                0.0
+            } else {
+                1.0
+            }
         }
         None => 0.3,
     };
@@ -218,7 +225,11 @@ fn same_recording(file: &FileTrack, track: &AlbumTrack) -> bool {
 }
 
 fn ratio(part: usize, whole: usize) -> f64 {
-    if whole == 0 { 0.0 } else { part as f64 / whole as f64 }
+    if whole == 0 {
+        0.0
+    } else {
+        part as f64 / whole as f64
+    }
 }
 
 #[cfg(test)]
@@ -332,10 +343,8 @@ mod tests {
         single.date = Some("2008-01-01".into());
         let mut compilation = summary("comp", "Now 72", 40);
         compilation.compilation = true;
-        let ranked = rank_candidates(
-            vec![single, compilation, summary("mpp", "Merriweather Post Pavilion", 11)],
-            &files,
-        );
+        let ranked =
+            rank_candidates(vec![single, compilation, summary("mpp", "Merriweather Post Pavilion", 11)], &files);
         assert_eq!(ranked[0].id, "mpp");
     }
 }

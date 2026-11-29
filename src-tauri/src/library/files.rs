@@ -16,9 +16,7 @@ pub fn extension(path: &Path) -> String {
 }
 
 fn is_hidden(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|n| n.to_str())
-        .is_some_and(|n| n.starts_with('.'))
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'))
 }
 
 /// Every file under `root`, depth-first, skipping hidden files and folders.
@@ -117,7 +115,8 @@ pub fn move_file(src: &Path, dest: PathBuf) -> AppResult<PathBuf> {
         Ok(()) => {}
         // Another volume: copy, then remove the original only once the copy is whole and on disk.
         Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => {
-            let copied = std::fs::copy(src, &dest).and_then(|_| std::fs::OpenOptions::new().write(true).open(&dest)?.sync_all());
+            let copied =
+                std::fs::copy(src, &dest).and_then(|_| std::fs::OpenOptions::new().write(true).open(&dest)?.sync_all());
             if let Err(e) = copied.and_then(|()| std::fs::remove_file(src)) {
                 // Not half a file where the whole one should be, nor the file in two places.
                 let _ = std::fs::remove_file(&dest);
@@ -145,11 +144,8 @@ pub fn remove_empty_dirs(dir: &Path, stop_at: &Path) {
 pub fn remove_if_empty(dir: &Path) -> bool {
     let Ok(entries) = std::fs::read_dir(dir) else { return false };
     let entries: Vec<PathBuf> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
-    let only_junk = entries.iter().all(|p| {
-        p.file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| JUNK_FILES.contains(&n))
-    });
+    let only_junk =
+        entries.iter().all(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| JUNK_FILES.contains(&n)));
     if !only_junk {
         return false;
     }

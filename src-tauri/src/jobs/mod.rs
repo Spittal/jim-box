@@ -68,7 +68,8 @@ impl JobStore {
             _ => true,
         });
         for job in jobs.iter_mut().filter(|j| j.status == JobStatus::Completed).skip(MAX_DETAILED_JOBS) {
-            let used = job.active_candidate.filter(|&i| i < job.candidates.len()).map(|i| job.candidates.swap_remove(i));
+            let used =
+                job.active_candidate.filter(|&i| i < job.candidates.len()).map(|i| job.candidates.swap_remove(i));
             job.active_candidate = used.as_ref().map(|_| 0);
             job.candidates = used.into_iter().collect();
             job.searches.clear();
@@ -98,12 +99,19 @@ impl JobStore {
     }
 
     pub fn fetches(&self) -> Vec<Fetch> {
-        self.read(|jobs| jobs.iter().map(|j| Fetch { request: j.request.clone(), output_path: j.output_path.clone() }).collect())
+        self.read(|jobs| {
+            jobs.iter().map(|j| Fetch { request: j.request.clone(), output_path: j.output_path.clone() }).collect()
+        })
     }
 
     /// Notes how far a transfer has got. Told to the frontend as
     /// `job-progress`, which carries only that: these come every second.
-    pub fn set_progress(&self, app: &AppHandle, id: Uuid, progress: Option<crate::state::TransferProgress>) -> AppResult<()> {
+    pub fn set_progress(
+        &self,
+        app: &AppHandle,
+        id: Uuid,
+        progress: Option<crate::state::TransferProgress>,
+    ) -> AppResult<()> {
         {
             let mut jobs = self.jobs.lock().expect("jobs lock poisoned");
             let job = jobs.iter_mut().find(|j| j.id == id).ok_or(AppError::JobNotFound(id))?;
@@ -161,11 +169,7 @@ impl JobStore {
     }
 
     pub fn has_running(&self) -> bool {
-        self.tasks
-            .lock()
-            .expect("tasks lock poisoned")
-            .values()
-            .any(|task| !task.inner().is_finished())
+        self.tasks.lock().expect("tasks lock poisoned").values().any(|task| !task.inner().is_finished())
     }
 
     /// Follows downloads' files after a run of them moved, each from the
@@ -193,7 +197,9 @@ impl JobStore {
 
     /// The finished download that produced `path`, if any.
     pub fn find_by_output(&self, path: &Path) -> Option<Job> {
-        self.read(|jobs| jobs.iter().find(|j| j.status == JobStatus::Completed && j.output_path.as_deref() == Some(path)).cloned())
+        self.read(|jobs| {
+            jobs.iter().find(|j| j.status == JobStatus::Completed && j.output_path.as_deref() == Some(path)).cloned()
+        })
     }
 
     /// Follows a download's file after the library re-tags and moves it.
@@ -213,11 +219,7 @@ impl JobStore {
     }
 
     pub fn is_running(&self, id: Uuid) -> bool {
-        self.tasks
-            .lock()
-            .expect("tasks lock poisoned")
-            .get(&id)
-            .is_some_and(|task| !task.inner().is_finished())
+        self.tasks.lock().expect("tasks lock poisoned").get(&id).is_some_and(|task| !task.inner().is_finished())
     }
 
     /// Waits for one of the concurrency slots; the job holds it while it
@@ -261,7 +263,9 @@ impl JobStore {
         let app = app.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(SAVE_DELAY).await;
-            let _ = tauri::async_runtime::spawn_blocking(move || tauri::Manager::state::<JobStore>(&app).save_now(&app)).await;
+            let _ =
+                tauri::async_runtime::spawn_blocking(move || tauri::Manager::state::<JobStore>(&app).save_now(&app))
+                    .await;
         });
     }
 

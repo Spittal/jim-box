@@ -122,9 +122,7 @@ impl YtDlp {
         url.query_pairs_mut().append_pair("q", query);
         url.set_fragment(Some("songs"));
         let range = format!("1:{limit}");
-        let out = self
-            .run(&["--flat-playlist", "-I", &range, "--print", "id", url.as_str()], SEARCH_TIMEOUT)
-            .await?;
+        let out = self.run(&["--flat-playlist", "-I", &range, "--print", "id", url.as_str()], SEARCH_TIMEOUT).await?;
         Ok(out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect())
     }
 
@@ -183,18 +181,16 @@ impl YtDlp {
         let output = dir.join("%(id)s.%(ext)s");
         let url = format!("https://music.youtube.com/watch?v={id}");
         let mut cmd = self.command();
-        cmd.args(["--no-playlist", "-f", FORMAT, "-o"])
-            .arg(&output)
-            .args([
-                "--newline",
-                "--progress",
-                "--progress-template",
-                "download:TFPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s \
+        cmd.args(["--no-playlist", "-f", FORMAT, "-o"]).arg(&output).args([
+            "--newline",
+            "--progress",
+            "--progress-template",
+            "download:TFPROG %(progress.downloaded_bytes)s %(progress.total_bytes)s \
                  %(progress.total_bytes_estimate)s %(progress.speed)s",
-                "--no-simulate",
-                "-O",
-                "after_move:TFDONE %(format_id)s %(abr)s %(filepath)s",
-            ]);
+            "--no-simulate",
+            "-O",
+            "after_move:TFDONE %(format_id)s %(abr)s %(filepath)s",
+        ]);
         if let Some(browser) = cookies_browser {
             cmd.args(["--cookies-from-browser", browser]);
         }
@@ -276,14 +272,8 @@ impl YtDlp {
 }
 
 fn find_binary() -> Option<PathBuf> {
-    let path_dirs = std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).collect::<Vec<_>>())
-        .unwrap_or_default();
-    tool_dirs()
-        .into_iter()
-        .chain(path_dirs)
-        .map(|dir| dir.join(BINARY_NAME))
-        .find(|path| path.is_file())
+    let path_dirs = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect::<Vec<_>>()).unwrap_or_default();
+    tool_dirs().into_iter().chain(path_dirs).map(|dir| dir.join(BINARY_NAME)).find(|path| path.is_file())
 }
 
 /// Where package managers install command-line tools. Apps opened from the

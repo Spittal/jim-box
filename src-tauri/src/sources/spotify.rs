@@ -97,14 +97,7 @@ impl Spotify {
     pub async fn playlist(&self, input: &str) -> AppResult<SpotifyPlaylist> {
         let id = parse_playlist_id(input)
             .ok_or_else(|| AppError::Validation("That doesn't look like a Spotify playlist link".into()))?;
-        let html = self
-            .http
-            .get(format!("{EMBED}/{id}"))
-            .send()
-            .await?
-            .error_for_status()?
-            .text()
-            .await?;
+        let html = self.http.get(format!("{EMBED}/{id}")).send().await?.error_for_status()?.text().await?;
         parse_embed(&html)
     }
 }
@@ -210,7 +203,8 @@ mod tests {
 
     #[test]
     fn reports_missing_playlists() {
-        let html = r#"<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"status":404}}}</script>"#;
+        let html =
+            r#"<script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"status":404}}}</script>"#;
         assert!(parse_embed(html).unwrap_err().to_string().contains("not found"));
     }
 }

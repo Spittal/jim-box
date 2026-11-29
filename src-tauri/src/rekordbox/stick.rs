@@ -66,15 +66,33 @@ pub struct ExportedList {
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Change {
     /// A playlist or folder, at the top of `parent` (the top level for None).
-    Create { number: u32, parent: Option<PlaylistRef>, name: String, folder: bool },
-    Rename { playlist: PlaylistRef, name: String },
+    Create {
+        number: u32,
+        parent: Option<PlaylistRef>,
+        name: String,
+        folder: bool,
+    },
+    Rename {
+        playlist: PlaylistRef,
+        name: String,
+    },
     /// A playlist, or a folder and everything in it. The tracks stay.
-    Delete { playlist: PlaylistRef },
-    Add { playlist: PlaylistRef, tracks: Vec<TrackRef> },
-    Remove { playlist: PlaylistRef, tracks: Vec<TrackRef> },
+    Delete {
+        playlist: PlaylistRef,
+    },
+    Add {
+        playlist: PlaylistRef,
+        tracks: Vec<TrackRef>,
+    },
+    Remove {
+        playlist: PlaylistRef,
+        tracks: Vec<TrackRef>,
+    },
     /// The collection's playlists, written as an export writes them: under
     /// the folders they're in there, beside what the stick holds.
-    Export { lists: Vec<ExportedList> },
+    Export {
+        lists: Vec<ExportedList>,
+    },
 }
 
 /// What the changes waiting add up to, in a few numbers.
@@ -306,13 +324,9 @@ impl Stick {
         let read = self.read()?;
         let tree = self.tree();
         let shown: Vec<Shown> = match &query.source {
-            Source::Collection => read
-                .library
-                .tracks
-                .iter()
-                .map(|t| Shown::Stick(t.id))
-                .chain(pending_masters(&tree))
-                .collect(),
+            Source::Collection => {
+                read.library.tracks.iter().map(|t| Shown::Stick(t.id)).chain(pending_masters(&tree)).collect()
+            }
             Source::Playlist { id } => tree.tracks_of(id)?,
             Source::Playlists { ids } => {
                 let mut seen = HashSet::new();
@@ -330,7 +344,9 @@ impl Stick {
             let position = if numbered { at as u32 + 1 } else { 0 };
             match track {
                 Shown::Stick(id) => {
-                    if let Some(row) = read.at.get(&id).map(|&i| device_row(&self.root, &read.library.tracks[i], position)) {
+                    if let Some(row) =
+                        read.at.get(&id).map(|&i| device_row(&self.root, &read.library.tracks[i], position))
+                    {
                         rows.push(row);
                     }
                 }
@@ -396,7 +412,13 @@ impl Stick {
         Ok(listed)
     }
 
-    pub fn tracks(&self, query: &TrackQuery, offset: usize, limit: usize, master: Option<&Collection>) -> AppResult<TrackPage> {
+    pub fn tracks(
+        &self,
+        query: &TrackQuery,
+        offset: usize,
+        limit: usize,
+        master: Option<&Collection>,
+    ) -> AppResult<TrackPage> {
         let listing = self.listing(query, master)?;
         let read = self.read()?;
         let tree = self.tree();
@@ -410,7 +432,9 @@ impl Stick {
             })
             .collect();
         let mut from_master: HashMap<String, TrackRow> = match master {
-            Some(master) if !wanted.is_empty() => master.rows_of(&wanted)?.into_iter().map(|r| (r.id.clone(), r)).collect(),
+            Some(master) if !wanted.is_empty() => {
+                master.rows_of(&wanted)?.into_iter().map(|r| (r.id.clone(), r)).collect()
+            }
             _ => HashMap::new(),
         };
         let rows = window
@@ -569,7 +593,10 @@ impl Stick {
 
     pub fn waveform(&self, id: &str) -> AppResult<Vec<u8>> {
         let track = self.track(id)?;
-        Ok(self.analysis_files(&track).map(|[_, ext, two_ex]| prepare::waveform_from(&ext, &two_ex)).unwrap_or_default())
+        Ok(self
+            .analysis_files(&track)
+            .map(|[_, ext, two_ex]| prepare::waveform_from(&ext, &two_ex))
+            .unwrap_or_default())
     }
 
     pub fn previews(&self, track_ids: &[String], prefer: u8) -> AppResult<Vec<Preview>> {
@@ -638,9 +665,12 @@ impl Stick {
                 return Ok(PlaylistRef::New { number });
             }
             let id: u32 = id.parse().map_err(|_| {
-                AppError::Validation("That playlist is waiting to be written to the stick. Apply the changes first.".into())
+                AppError::Validation(
+                    "That playlist is waiting to be written to the stick. Apply the changes first.".into(),
+                )
             })?;
-            ref_of(&read.library, id).ok_or_else(|| AppError::Validation("That playlist is no longer on the stick".into()))
+            ref_of(&read.library, id)
+                .ok_or_else(|| AppError::Validation("That playlist is no longer on the stick".into()))
         };
         let track_ref = |id: &str| -> AppResult<TrackRef> {
             if let Some(master) = master_of(id) {
@@ -727,7 +757,8 @@ impl Stick {
             }
             _ => {
                 return Err(AppError::Validation(
-                    "Tracks on a USB stick can't be changed here. Change them in your library, then update the stick.".into(),
+                    "Tracks on a USB stick can't be changed here. Change them in your library, then update the stick."
+                        .into(),
                 ));
             }
         }
@@ -756,7 +787,10 @@ fn named(name: &str) -> AppResult<String> {
 
 /// A file the stick's library names, under the stick.
 fn within(root: &Path, relative: &str) -> PathBuf {
-    relative.split(['/', '\\']).filter(|p| !p.is_empty() && *p != "." && *p != "..").fold(root.to_path_buf(), |path, part| path.join(part))
+    relative
+        .split(['/', '\\'])
+        .filter(|p| !p.is_empty() && *p != "." && *p != "..")
+        .fold(root.to_path_buf(), |path, part| path.join(part))
 }
 
 /// The ids of an exported node and everything under it.
@@ -786,7 +820,11 @@ pub fn ref_of(library: &device::Library, id: u32) -> Option<PlaylistRef> {
     let mut path = Vec::new();
     let mut at = library.node(id)?;
     for _ in 0..=library.nodes.len() {
-        let place = library.nodes.iter().filter(|n| n.parent == at.parent && n.name == at.name && (n.sequence, n.id) < (at.sequence, at.id)).count();
+        let place = library
+            .nodes
+            .iter()
+            .filter(|n| n.parent == at.parent && n.name == at.name && (n.sequence, n.id) < (at.sequence, at.id))
+            .count();
         path.push((at.name.clone(), place));
         if at.parent == 0 {
             path.reverse();
@@ -801,7 +839,8 @@ pub fn ref_of(library: &device::Library, id: u32) -> Option<PlaylistRef> {
 pub fn find(library: &device::Library, path: &[(String, usize)]) -> Option<u32> {
     let mut parent = 0;
     for (name, place) in path {
-        let mut same: Vec<&device::Node> = library.nodes.iter().filter(|n| n.parent == parent && &n.name == name).collect();
+        let mut same: Vec<&device::Node> =
+            library.nodes.iter().filter(|n| n.parent == parent && &n.name == name).collect();
         same.sort_by_key(|n| (n.sequence, n.id));
         parent = same.get(*place)?.id;
     }
@@ -853,7 +892,10 @@ fn shown_tree(read: &Read, staged: &[Change]) -> Tree {
                 };
                 let id = new_id(*number);
                 children.entry(parent.clone()).or_default().insert(0, id.clone());
-                nodes.insert(id.clone(), Node { id, parent, name: name.clone(), folder: *folder, tracks: Vec::new(), pending: true });
+                nodes.insert(
+                    id.clone(),
+                    Node { id, parent, name: name.clone(), folder: *folder, tracks: Vec::new(), pending: true },
+                );
             }
             Change::Rename { playlist, name } => {
                 if let Some(node) = resolve(playlist).and_then(|id| nodes.get_mut(&id)) {
@@ -1074,7 +1116,12 @@ mod tests {
             ],
             tracks: [10, 11, 12]
                 .iter()
-                .map(|&id| device::Track { id, title: format!("T{id}"), path: format!("/Contents/a/{id}.mp3"), ..Default::default() })
+                .map(|&id| device::Track {
+                    id,
+                    title: format!("T{id}"),
+                    path: format!("/Contents/a/{id}.mp3"),
+                    ..Default::default()
+                })
                 .collect(),
         }
     }
@@ -1093,7 +1140,10 @@ mod tests {
             let Some(PlaylistRef::OnStick { path }) = ref_of(&library, id) else { panic!("{id} has a place") };
             assert_eq!(find(&library, &path), Some(id));
         }
-        assert_eq!(ref_of(&library, 3), Some(PlaylistRef::OnStick { path: vec![("Sets".into(), 0), ("Friday".into(), 1)] }));
+        assert_eq!(
+            ref_of(&library, 3),
+            Some(PlaylistRef::OnStick { path: vec![("Sets".into(), 0), ("Friday".into(), 1)] })
+        );
     }
 
     #[test]
@@ -1105,17 +1155,27 @@ mod tests {
             Change::Create { number: 1, parent: Some(sets), name: "Saturday".into(), folder: false },
             Change::Add {
                 playlist: PlaylistRef::New { number: 1 },
-                tracks: vec![TrackRef::OnStick { path: "/CONTENTS/a/10.mp3".into() }, TrackRef::Master { id: "77".into() }],
+                tracks: vec![
+                    TrackRef::OnStick { path: "/CONTENTS/a/10.mp3".into() },
+                    TrackRef::Master { id: "77".into() },
+                ],
             },
             Change::Rename { playlist: warmup.clone(), name: "Opening".into() },
             Change::Remove { playlist: warmup, tracks: vec![TrackRef::OnStick { path: "/Contents/a/12.mp3".into() }] },
             Change::Delete { playlist: ref_of(&read.library, 3).unwrap() },
             Change::Export {
-                lists: vec![ExportedList { id: "5".into(), name: "Peak".into(), parent: None, folder: false, tracks: vec!["77".into(), "78".into()] }],
+                lists: vec![ExportedList {
+                    id: "5".into(),
+                    name: "Peak".into(),
+                    parent: None,
+                    folder: false,
+                    tracks: vec!["77".into(), "78".into()],
+                }],
             },
         ];
         let tree = shown_tree(&read, &staged);
-        let names: Vec<(&str, usize, bool)> = tree.nodes.iter().zip(&tree.depth).map(|(n, d)| (n.name.as_str(), *d, n.pending)).collect();
+        let names: Vec<(&str, usize, bool)> =
+            tree.nodes.iter().zip(&tree.depth).map(|(n, d)| (n.name.as_str(), *d, n.pending)).collect();
         assert_eq!(
             names,
             [("Sets", 0, false), ("Saturday", 1, true), ("Friday", 1, false), ("Opening", 0, true), ("Peak", 0, true)]

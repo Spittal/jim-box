@@ -85,7 +85,9 @@ fn survey(files: Vec<PathBuf>, settings: &Settings) -> Survey {
         }
         match settings.library_root_of(&file) {
             Some(root) => in_library.entry(root).or_default().push((file, size)),
-            None => elsewhere.entry(folder.components().take(PLACE_COMPONENTS).collect()).or_default().push((file, size)),
+            None => {
+                elsewhere.entry(folder.components().take(PLACE_COMPONENTS).collect()).or_default().push((file, size))
+            }
         }
     }
 
@@ -98,8 +100,10 @@ fn survey(files: Vec<PathBuf>, settings: &Settings) -> Survey {
     for root in settings.library_roots() {
         survey.places.push(place(root.to_path_buf(), true, in_library.remove(root).unwrap_or_default()));
     }
-    let mut others: Vec<_> =
-        elsewhere.into_values().map(|files| place(common_folder(files.iter().map(|(file, _)| file.as_path())), false, files)).collect();
+    let mut others: Vec<_> = elsewhere
+        .into_values()
+        .map(|files| place(common_folder(files.iter().map(|(file, _)| file.as_path())), false, files))
+        .collect();
     others.sort_by(|(a, _), (b, _)| b.tracks.cmp(&a.tracks).then_with(|| a.path.cmp(&b.path)));
     survey.places.extend(others);
     survey
@@ -112,7 +116,9 @@ fn common_folder<'a>(files: impl Iterator<Item = &'a Path>) -> PathBuf {
         let folder = file.parent().unwrap_or(Path::new(""));
         common = Some(match common {
             None => folder.to_path_buf(),
-            Some(so_far) => so_far.components().zip(folder.components()).take_while(|(a, b)| a == b).map(|(a, _)| a).collect(),
+            Some(so_far) => {
+                so_far.components().zip(folder.components()).take_while(|(a, b)| a == b).map(|(a, _)| a).collect()
+            }
         });
     }
     common.unwrap_or_default()
@@ -249,7 +255,12 @@ fn forget(settings: &mut Settings, emptied: &[PathBuf], target: &Path) {
 
 /// Moves the files, and says which library folders among the sources had
 /// every one of their tracks moved out.
-fn move_in(app: &AppHandle, settings: &Settings, sources: &[PathBuf], target: &Path) -> (RelocateReport, Vec<PathBuf>, Vec<(PathBuf, PathBuf)>) {
+fn move_in(
+    app: &AppHandle,
+    settings: &Settings,
+    sources: &[PathBuf],
+    target: &Path,
+) -> (RelocateReport, Vec<PathBuf>, Vec<(PathBuf, PathBuf)>) {
     let store = app.state::<LibraryStore>();
     let places: Vec<(Place, Vec<PathBuf>)> = survey(app.state::<Collection>().track_files(), settings)
         .places
@@ -272,7 +283,8 @@ fn move_in(app: &AppHandle, settings: &Settings, sources: &[PathBuf], target: &P
                 // Saved at once, so a track isn't lost track of should the
                 // app stop part-way. The file is the same, so what rekordbox
                 // has for its title, artist and the rest stays.
-                let arrival = Arrival { path: dest, replaces: Some(file.clone()), moved_only: true, ..Default::default() };
+                let arrival =
+                    Arrival { path: dest, replaces: Some(file.clone()), moved_only: true, ..Default::default() };
                 ingest::queue(app, vec![arrival.clone()]);
                 tidy(&file, &place);
                 report.moved += 1;
@@ -298,7 +310,10 @@ mod tests {
     }
 
     fn settings(primary: &Path, others: &[&Path]) -> Settings {
-        Settings { library_dirs: others.iter().map(|dir| dir.to_path_buf()).collect(), ..Settings::new(primary.to_path_buf()) }
+        Settings {
+            library_dirs: others.iter().map(|dir| dir.to_path_buf()).collect(),
+            ..Settings::new(primary.to_path_buf())
+        }
     }
 
     #[test]
@@ -416,9 +431,19 @@ mod tests {
         let found = survey(collection.track_files(), &settings(&music_dir, &[]));
         println!("{} tracks; {} missing, {} on an exported drive", status.tracks, found.missing, found.exported);
         for (place, files) in &found.places {
-            println!("  {} tracks, {} bytes, library {}: {}", place.tracks, place.bytes, place.library, place.path.display());
+            println!(
+                "  {} tracks, {} bytes, library {}: {}",
+                place.tracks,
+                place.bytes,
+                place.library,
+                place.path.display()
+            );
             if let Some(file) = files.first().filter(|_| !place.library) {
-                println!("    {} -> {}", file.display(), destination(&music_dir, &PathTemplates::default(), file).display());
+                println!(
+                    "    {} -> {}",
+                    file.display(),
+                    destination(&music_dir, &PathTemplates::default(), file).display()
+                );
             }
         }
     }

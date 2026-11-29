@@ -9,8 +9,11 @@ fn main() {
         eprintln!("usage: track <mono.f32> <sample rate>");
         std::process::exit(2);
     };
-    let samples: Vec<f32> =
-        std::fs::read(path).expect("readable file").chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let samples: Vec<f32> = std::fs::read(path)
+        .expect("readable file")
+        .chunks_exact(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect();
     let started = std::time::Instant::now();
     let tracked = beat_this::track(&samples, rate, 1);
     eprintln!("{} beats, {} downbeats in {:.2?}", tracked.beats.len(), tracked.downbeats.len(), started.elapsed());

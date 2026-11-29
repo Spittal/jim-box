@@ -212,7 +212,11 @@ pub struct Grid {
 
 impl Grid {
     fn new(beats: &[Beat], bpm: f64, dynamic: bool) -> Self {
-        Self { bpm, dynamic, beats: beats.iter().map(|b| (b.time_ms, b.number.clamp(1, 4) as u8, b.tempo_x100)).collect() }
+        Self {
+            bpm,
+            dynamic,
+            beats: beats.iter().map(|b| (b.time_ms, b.number.clamp(1, 4) as u8, b.tempo_x100)).collect(),
+        }
     }
 
     /// Carries the grid on at its last tempo to `end_secs`, for a file
@@ -340,7 +344,10 @@ impl States {
         let mut grids = vec![(Source::Chosen, Grid::new(&decided.beats, decided.bpm, decided.report.dynamic))];
         grids.extend(decided.others.iter().cloned());
         let choices = if grids.len() > 1 {
-            grids.iter().map(|(source, grid)| Choice { source: *source, bpm: grid.bpm, dynamic: grid.dynamic }).collect()
+            grids
+                .iter()
+                .map(|(source, grid)| Choice { source: *source, bpm: grid.bpm, dynamic: grid.dynamic })
+                .collect()
         } else {
             Vec::new()
         };
@@ -351,18 +358,23 @@ impl States {
                     _ => Ok(()),
                 }
             } else {
-                serde_json::to_vec(&grids).map_err(std::io::Error::other).and_then(|bytes| super::analyse::replace_file(&file, &bytes))
+                serde_json::to_vec(&grids)
+                    .map_err(std::io::Error::other)
+                    .and_then(|bytes| super::analyse::replace_file(&file, &bytes))
             };
             if let Err(e) = saved {
                 tracing::warn!("Couldn't save the grids to choose from to {}: {e}", file.display());
             }
         }
-        self.change(track_id, |state| *state = State { report: Some(decided.report.clone()), reviewed: false, using, choices, hint });
+        self.change(track_id, |state| {
+            *state = State { report: Some(decided.report.clone()), reviewed: false, using, choices, hint }
+        });
     }
 
     /// One of the grids the analysis made for a track.
     pub fn choice(&self, track_id: &str, source: Source) -> Option<Grid> {
-        let grids: Vec<(Source, Grid)> = serde_json::from_slice(&std::fs::read(self.choices_file(track_id)?).ok()?).ok()?;
+        let grids: Vec<(Source, Grid)> =
+            serde_json::from_slice(&std::fs::read(self.choices_file(track_id)?).ok()?).ok()?;
         grids.into_iter().find(|(of, _)| *of == source).map(|(_, grid)| grid)
     }
 
@@ -472,7 +484,11 @@ impl Decided {
     pub fn extend_to(&mut self, end_secs: f64) {
         let mut grid = Grid::new(&self.beats, self.bpm, self.report.dynamic);
         grid.extend_to(end_secs);
-        self.beats = grid.beats.iter().map(|&(time_ms, number, tempo_x100)| Beat { number: u16::from(number), tempo_x100, time_ms }).collect();
+        self.beats = grid
+            .beats
+            .iter()
+            .map(|&(time_ms, number, tempo_x100)| Beat { number: u16::from(number), tempo_x100, time_ms })
+            .collect();
         for (_, other) in &mut self.others {
             other.extend_to(end_secs);
         }
@@ -500,7 +516,11 @@ fn laid_out(times: &[f64], first_bar: usize, dynamic: bool) -> (Vec<Beat>, f64) 
             }
         })
         .collect();
-    let typical = if dynamic { median(&mut times.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()).unwrap_or(even) } else { even };
+    let typical = if dynamic {
+        median(&mut times.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()).unwrap_or(even)
+    } else {
+        even
+    };
     (beats, if typical > 0.0 { (6000.0 / typical).round() / 100.0 } else { 0.0 })
 }
 
@@ -665,7 +685,8 @@ fn folded(heard: &[f64], reference: f64) -> Vec<f64> {
         let ratio = (beat - last) / pace;
         // Short of a whole beat, and the next one heard lands nearer to
         // one: this is a beat between beats, at whatever count.
-        let next_is_nearer = heard.get(i + 1).is_some_and(|next| ((next - last) / pace - 1.0).abs() < (ratio - 1.0).abs());
+        let next_is_nearer =
+            heard.get(i + 1).is_some_and(|next| ((next - last) / pace - 1.0).abs() < (ratio - 1.0).abs());
         if ratio < SPLIT_BEAT || (ratio < 1.0 && next_is_nearer) {
             continue;
         }
@@ -698,7 +719,9 @@ fn counted(heard: &[f64]) -> Vec<(usize, f64)> {
     for (i, &beat) in heard.iter().enumerate() {
         let around = pace(i.saturating_sub(PACE_GAPS), i + PACE_GAPS).unwrap_or(0.0);
         let extra = match (kept.last(), heard.get(i + 1)) {
-            (Some(&before), Some(&after)) => beat - before < 0.6 * around && ((after - before) / around - 1.0).abs() < 0.2,
+            (Some(&before), Some(&after)) => {
+                beat - before < 0.6 * around && ((after - before) / around - 1.0).abs() < 0.2
+            }
             _ => false,
         };
         if !extra {
@@ -748,7 +771,8 @@ fn stretches(counted: &[(usize, f64)]) -> Option<Vec<usize>> {
         // The medians notice a few beats early and stay changed a few
         // beats late. The cut is where the gaps themselves change sides:
         // the split that leaves each gap nearest its own side's pace.
-        let (Some(before), Some(after)) = (pace(i.saturating_sub(PACE_GAPS), i), pace(i + PACE_GAPS, i + 2 * PACE_GAPS).or(pace(i, i + PACE_GAPS)))
+        let (Some(before), Some(after)) =
+            (pace(i.saturating_sub(PACE_GAPS), i), pace(i + PACE_GAPS, i + 2 * PACE_GAPS).or(pace(i, i + PACE_GAPS)))
         else {
             break;
         };
@@ -763,7 +787,10 @@ fn stretches(counted: &[(usize, f64)]) -> Option<Vec<usize>> {
         // And each side is a tempo, held: its gaps within a few percent of
         // one another. Beats that scatter are the model losing its place.
         let held = |from: usize, to: usize, around: f64| {
-            let mut off: Vec<f64> = pace_at[from.min(pace_at.len())..to.min(pace_at.len())].iter().map(|g| (g / around).ln().abs()).collect();
+            let mut off: Vec<f64> = pace_at[from.min(pace_at.len())..to.min(pace_at.len())]
+                .iter()
+                .map(|g| (g / around).ln().abs())
+                .collect();
             median(&mut off).is_some_and(|typical| typical < HELD_RATIO.ln())
         };
         let steady = held(cut.saturating_sub(PACE_GAPS), cut, before) && held(cut, cut + PACE_GAPS, after);
@@ -771,7 +798,10 @@ fn stretches(counted: &[(usize, f64)]) -> Option<Vec<usize>> {
             // Twice or half the pace, or three beats for two, is the same
             // tempo counted another way: the model changing its mind, which
             // no grid should follow.
-            if [2.0, 0.5, 1.5, 2.0 / 3.0, 4.0 / 3.0, 0.75].iter().any(|r| (after / before / r).ln().abs() < RECOUNT.ln()) {
+            if [2.0, 0.5, 1.5, 2.0 / 3.0, 4.0 / 3.0, 0.75]
+                .iter()
+                .any(|r| (after / before / r).ln().abs() < RECOUNT.ln())
+            {
                 return None;
             }
             starts.push(cut);
@@ -814,14 +844,19 @@ fn follow(heard: &[f64], attacks: &AttackMap, end_secs: f64) -> Option<Followed>
         let mut curve = smooth(&x, &weights, STIFFNESS);
         let points: Vec<(f64, f64, f64)> = (0..n).map(|k| (k as f64, x[k], weights[k])).collect();
         match line(&points) {
-            Some((at_zero, period)) if (0..n).all(|k| (curve[k] - (at_zero + period * k as f64)).abs() < STRAIGHT_SECS) => {
+            Some((at_zero, period))
+                if (0..n).all(|k| (curve[k] - (at_zero + period * k as f64)).abs() < STRAIGHT_SECS) =>
+            {
                 curve = (0..n).map(|k| at_zero + period * k as f64).collect();
             }
             _ => straight = false,
         }
         // A drummer drifts by a few percent and a ramp by tens; a curve
         // that ranges further is following beats that aren't there.
-        let (fastest, slowest) = curve.windows(2).map(|w| w[1] - w[0]).fold((f64::MAX, 0.0_f64), |(low, high), gap| (low.min(gap), high.max(gap)));
+        let (fastest, slowest) = curve
+            .windows(2)
+            .map(|w| w[1] - w[0])
+            .fold((f64::MAX, 0.0_f64), |(low, high), gap| (low.min(gap), high.max(gap)));
         if fastest <= 0.0 || slowest / fastest > WIDEST_RANGE {
             return None;
         }
@@ -839,7 +874,8 @@ fn follow(heard: &[f64], attacks: &AttackMap, end_secs: f64) -> Option<Followed>
     let gaps: Vec<f64> = times.windows(2).map(|w| w[1] - w[0]).collect();
     let leaps = (0..gaps.len())
         .filter(|&i| {
-            let around = median(&mut gaps[i.saturating_sub(PACE_GAPS)..(i + PACE_GAPS).min(gaps.len())].to_vec()).unwrap_or(gaps[i]);
+            let around = median(&mut gaps[i.saturating_sub(PACE_GAPS)..(i + PACE_GAPS).min(gaps.len())].to_vec())
+                .unwrap_or(gaps[i]);
             (gaps[i] / around).ln().abs() > UNEVEN_GAP.ln()
         })
         .count();
@@ -886,7 +922,8 @@ fn holds(grid: &[f64], heard: &[f64], attacks: &AttackMap, period: f64) -> bool 
     let mut run = 0;
     for window in grid.chunks(DRIFT_WINDOW / 2).collect::<Vec<_>>().windows(2) {
         let beats = window[0].iter().chain(window[1]);
-        let mut by_model: Vec<f64> = beats.clone().filter_map(|&b| offset_to_nearest(heard, b).filter(|o| o.abs() <= within)).collect();
+        let mut by_model: Vec<f64> =
+            beats.clone().filter_map(|&b| offset_to_nearest(heard, b).filter(|o| o.abs() <= within)).collect();
         let mut by_attack: Vec<f64> =
             beats.filter_map(|&b| attacks.attack_within(b, same_beat(period).min(0.045)).map(|a| a.secs - b)).collect();
         let enough = DRIFT_WINDOW * 3 / 8;
@@ -939,8 +976,11 @@ pub fn decide(
     hint_bpm: Option<f64>,
 ) -> Decided {
     let end_secs = samples.len() as f64 / f64::from(sample_rate.max(1));
-    let signal_beats: Vec<Beat> =
-        signal.beats.iter().map(|b| Beat { number: b.beat_number.clamp(1, 4), tempo_x100: b.tempo_x100, time_ms: b.time_ms }).collect();
+    let signal_beats: Vec<Beat> = signal
+        .beats
+        .iter()
+        .map(|b| Beat { number: b.beat_number.clamp(1, 4), tempo_x100: b.tempo_x100, time_ms: b.time_ms })
+        .collect();
     // The model's beats at one count: the hinted one, or its own usual one.
     let usual = median(&mut heard.beats.windows(2).map(|w| w[1] - w[0]).collect::<Vec<_>>()).unwrap_or(0.0);
     let model_beats = folded(&heard.beats, hint_bpm.map_or(usual, |bpm| 60.0 / bpm));
@@ -957,7 +997,8 @@ pub fn decide(
 
     // The signal's one tempo: its longest stretch, as a short opening one
     // can stand before it.
-    let main = signal.segments.iter().max_by(|a, b| (a.to_secs - a.from_secs).total_cmp(&(b.to_secs - b.from_secs))).copied();
+    let main =
+        signal.segments.iter().max_by(|a, b| (a.to_secs - a.from_secs).total_cmp(&(b.to_secs - b.from_secs))).copied();
     if model_beats.len() < MIN_HEARD || model_period <= 0.0 {
         // One detector's word for it.
         let report = report(0.5 * signal.confidence.max(0.2), false, vec![Issue::Unheard]);
@@ -990,7 +1031,8 @@ pub fn decide(
         pulse = as_found;
         let first_bar = signal_beats.iter().position(|b| b.number == 1).map(|i| i % 4);
         constant = Some((own, period, first_bar));
-        if let Some((fit, issue, period, grid)) = best.filter(|b| b.0 >= SAME_PULSE && b.0 > as_found + CLEARLY_BETTER) {
+        if let Some((fit, issue, period, grid)) = best.filter(|b| b.0 >= SAME_PULSE && b.0 > as_found + CLEARLY_BETTER)
+        {
             // The model's pulse, on the signal's attacks.
             issues.push(issue);
             pulse = fit;
@@ -1003,7 +1045,9 @@ pub fn decide(
     let mut from_model = false;
     // The model's own grid, when it made one that wasn't used.
     let mut unused: Option<Followed> = None;
-    let steady = following != Follow::Always && same_pulse && constant.as_ref().is_some_and(|(grid, period, _)| holds(grid, &model_beats, attacks, *period));
+    let steady = following != Follow::Always
+        && same_pulse
+        && constant.as_ref().is_some_and(|(grid, period, _)| holds(grid, &model_beats, attacks, *period));
     let reread = issues.iter().any(|i| matches!(i, Issue::OffBeat | Issue::HalfTime));
 
     // The grid's beats, the period its tolerance is taken from, how far the
@@ -1026,9 +1070,10 @@ pub fn decide(
             let earned = followed.filter(|followed| {
                 following == Follow::Always
                     || constant.as_ref().is_none_or(|(grid, _, _)| {
-                    let (bent, straight) = (on_attacks(&followed.times, attacks, from, to), on_attacks(grid, attacks, from, to));
-                    bent >= (straight + TIGHTER_BY).max(straight * TIGHTER_TIMES)
-                })
+                        let (bent, straight) =
+                            (on_attacks(&followed.times, attacks, from, to), on_attacks(grid, attacks, from, to));
+                        bent >= (straight + TIGHTER_BY).max(straight * TIGHTER_TIMES)
+                    })
             });
             match (earned, constant) {
                 (Some(followed), constant) if following != Follow::Never || constant.is_none() => {
@@ -1066,7 +1111,12 @@ pub fn decide(
                     (grid, period, if reread { 0.5 * pulse } else { pulse }, bar, false)
                 }
                 (_, None) => {
-                    return Decided { beats: signal_beats, bpm: signal.bpm, report: report(0.0, false, vec![Issue::Unheard]), others: Vec::new() };
+                    return Decided {
+                        beats: signal_beats,
+                        bpm: signal.bpm,
+                        report: report(0.0, false, vec![Issue::Unheard]),
+                        others: Vec::new(),
+                    };
                 }
             }
         }
@@ -1102,7 +1152,10 @@ pub fn decide(
     // tempo too, rather than each gap rounded to the millisecond.
     let untouched = !from_model && !reread && beats.len() == signal_beats.len();
     let (beats, bpm) = if untouched {
-        (beats.iter().zip(&signal_beats).map(|(ours, theirs)| Beat { number: ours.number, ..*theirs }).collect(), signal.bpm)
+        (
+            beats.iter().zip(&signal_beats).map(|(ours, theirs)| Beat { number: ours.number, ..*theirs }).collect(),
+            signal.bpm,
+        )
     } else {
         (beats, bpm)
     };
@@ -1208,7 +1261,12 @@ mod tests {
 
     /// The signal detector's answer: one tempo, numbered from its first beat.
     fn one_tempo(period: f64, phase: f64, secs: f64) -> TempoResult {
-        let segments = vec![rbl_analysis::tempo::Segment { from_secs: 0.0, to_secs: secs, period_secs: period, phase_secs: phase }];
+        let segments = vec![rbl_analysis::tempo::Segment {
+            from_secs: 0.0,
+            to_secs: secs,
+            period_secs: period,
+            phase_secs: phase,
+        }];
         TempoResult {
             bpm: 60.0 / period,
             confidence: 1.0,
@@ -1225,7 +1283,13 @@ mod tests {
         beat_this::Tracked { beats, downbeats, logits: Vec::new() }
     }
 
-    fn decided(signal: &TempoResult, model: &beat_this::Tracked, truth: &[f64], secs: f64, follow_tempo: bool) -> Decided {
+    fn decided(
+        signal: &TempoResult,
+        model: &beat_this::Tracked,
+        truth: &[f64],
+        secs: f64,
+        follow_tempo: bool,
+    ) -> Decided {
         let samples = clicks(truth, secs);
         let attacks = AttackMap::new(&samples, RATE, rbl_analysis::attack::AttackOptions::default());
         decide(signal, model, &attacks, &samples, RATE, if follow_tempo { Follow::Auto } else { Follow::Never }, None)
@@ -1245,7 +1309,11 @@ mod tests {
         assert_eq!(decided.report.confidence, 100);
         assert!(!decided.report.dynamic && decided.report.issues.is_empty(), "{:?}", decided.report);
         assert_eq!(decided.beats.len(), signal.beats.len());
-        assert!(decided.beats.iter().zip(&signal.beats).all(|(ours, theirs)| ours.time_ms == theirs.time_ms && ours.tempo_x100 == 12000));
+        assert!(decided
+            .beats
+            .iter()
+            .zip(&signal.beats)
+            .all(|(ours, theirs)| ours.time_ms == theirs.time_ms && ours.tempo_x100 == 12000));
         assert_eq!(decided.bpm, 120.0);
     }
 
@@ -1309,7 +1377,11 @@ mod tests {
         assert!(worst_miss(&decided, &truth) < 0.006, "{}", worst_miss(&decided, &truth));
         assert!((decided.beats.len() as i64 - truth.len() as i64).abs() <= 1);
         let tempos: Vec<u16> = decided.beats.iter().map(|b| b.tempo_x100).collect();
-        assert!(tempos.iter().all(|t| (11_900..=12_700).contains(t)), "{:?}", tempos.iter().min().zip(tempos.iter().max()));
+        assert!(
+            tempos.iter().all(|t| (11_900..=12_700).contains(t)),
+            "{:?}",
+            tempos.iter().min().zip(tempos.iter().max())
+        );
         assert!(tempos.iter().any(|&t| t > 12_500));
         assert_eq!(decided.beats.iter().position(|b| b.number == 1), Some(0));
     }
@@ -1400,7 +1472,10 @@ mod tests {
         doubled.extend(truth.windows(2).skip(100).take(16).map(|w| (w[0] + w[1]) / 2.0));
         doubled.sort_by(f64::total_cmp);
         let model = heard(&doubled, 0);
-        let model = beat_this::Tracked { downbeats: truth.iter().copied().step_by(4).map(|b| (b * 50.0).round() / 50.0).collect(), ..model };
+        let model = beat_this::Tracked {
+            downbeats: truth.iter().copied().step_by(4).map(|b| (b * 50.0).round() / 50.0).collect(),
+            ..model
+        };
         let signal = one_tempo(120.0 / truth.len() as f64, 0.25, 120.0);
         let samples = clicks(&truth, 120.0);
         let attacks = AttackMap::new(&samples, RATE, rbl_analysis::attack::AttackOptions::default());
@@ -1448,13 +1523,17 @@ mod tests {
         let truth = drifting(120.0);
         let signal = one_tempo(120.0 / truth.len() as f64, 0.25, 120.0);
         let followed = decided(&signal, &heard(&truth, 0), &truth, 120.0, true);
-        let [(Source::Signal, other)] = &followed.others[..] else { panic!("{:?}", followed.others.iter().map(|o| o.0).collect::<Vec<_>>()) };
+        let [(Source::Signal, other)] = &followed.others[..] else {
+            panic!("{:?}", followed.others.iter().map(|o| o.0).collect::<Vec<_>>())
+        };
         assert!(!other.dynamic && other.beats.len() == signal.beats.len());
 
         // Kept at one tempo: the model's is the other, and goes on with it
         // to the end of a longer file.
         let mut kept = decided(&signal, &heard(&truth, 0), &truth, 120.0, false);
-        let [(Source::Model, other)] = &kept.others[..] else { panic!("{:?}", kept.others.iter().map(|o| o.0).collect::<Vec<_>>()) };
+        let [(Source::Model, other)] = &kept.others[..] else {
+            panic!("{:?}", kept.others.iter().map(|o| o.0).collect::<Vec<_>>())
+        };
         assert!(other.dynamic);
         // The model's own is the grid a track is given, unless it changes
         // tempo and grids may not.
@@ -1512,7 +1591,12 @@ mod tests {
 
         // Analysing again starts over, and a grid both agree on has no others.
         let truth = comb(0.5, 0.25, 60.0);
-        states.analysed("7", &decided(&one_tempo(0.5, 0.25, 60.0), &heard(&truth, 0), &truth, 60.0, true), Source::Chosen, Hint::default());
+        states.analysed(
+            "7",
+            &decided(&one_tempo(0.5, 0.25, 60.0), &heard(&truth, 0), &truth, 60.0, true),
+            Source::Chosen,
+            Hint::default(),
+        );
         let state = states.get("7").unwrap();
         assert!(!state.reviewed && state.choices.is_empty());
         assert_eq!(states.choice("7", Source::Chosen), None);
@@ -1543,10 +1627,12 @@ mod tests {
             let started = std::time::Instant::now();
             // `GRID_HINT=125` and `GRID_FOLLOW=always`, as the user could say.
             let hint: Option<f64> = std::env::var("GRID_HINT").ok().and_then(|bpm| bpm.parse().ok());
-            let following = if std::env::var("GRID_FOLLOW").is_ok_and(|f| f == "always") { Follow::Always } else { Follow::Auto };
+            let following =
+                if std::env::var("GRID_FOLLOW").is_ok_and(|f| f == "always") { Follow::Always } else { Follow::Auto };
             let mut options = rbl_analysis::AnalysisPreset::Rekordbox.options();
             if let Some(bpm) = hint {
-                (options.tempo.min_bpm, options.tempo.max_bpm, options.tempo.prior_centre) = (bpm * 0.92, bpm * 1.08, bpm);
+                (options.tempo.min_bpm, options.tempo.max_bpm, options.tempo.prior_centre) =
+                    (bpm * 0.92, bpm * 1.08, bpm);
             }
             let signal = rbl_analysis::analyse_grid_with(&audio.samples, audio.sample_rate, options);
             let heard = beat_this::track(&audio.samples, audio.sample_rate, 4);
@@ -1556,7 +1642,11 @@ mod tests {
             let tempos: Vec<f64> = decided.beats.iter().map(|b| f64::from(b.tempo_x100) / 100.0).collect();
             let (low, high) = tempos.iter().fold((f64::MAX, f64::MIN), |(l, h), &t| (l.min(t), h.max(t)));
             let mut steps: Vec<f64> = tempos.windows(2).map(|w| (w[1] - w[0]).abs()).collect();
-            println!("    beat-to-beat tempo step: typical {:.2} BPM, largest {:.2}", median(&mut steps).unwrap_or(0.0), steps.last().copied().unwrap_or(0.0));
+            println!(
+                "    beat-to-beat tempo step: typical {:.2} BPM, largest {:.2}",
+                median(&mut steps).unwrap_or(0.0),
+                steps.last().copied().unwrap_or(0.0)
+            );
             println!(
                 "{:>3}% {} {:7.2} BPM (signal {:.2}, model {:.2}; {low:.1}..{high:.1}) {} beats, first bar at {:?} ms, {:?} [{:.1}s] {}",
                 r.confidence,
@@ -1614,15 +1704,25 @@ mod tests {
             let theirs: Vec<f64> = existing.beats.iter().map(|b| f64::from(b.0) / 1e3).collect();
             let grid_of = |beats: &[Beat]| beats.iter().map(|b| f64::from(b.time_ms) / 1e3).collect::<Vec<f64>>();
             let near = |ours: &[f64], within: f64| {
-                ours.iter().filter(|&&t| offset_to_nearest(&theirs, t).is_some_and(|o| o.abs() <= within)).count() as f64 / ours.len().max(1) as f64
+                ours.iter().filter(|&&t| offset_to_nearest(&theirs, t).is_some_and(|o| o.abs() <= within)).count()
+                    as f64
+                    / ours.len().max(1) as f64
             };
             let ours = grid_of(&decided.beats);
-            let only_signal = grid_of(&signal.beats.iter().map(|b| Beat { number: b.beat_number, tempo_x100: b.tempo_x100, time_ms: b.time_ms }).collect::<Vec<_>>());
+            let only_signal = grid_of(
+                &signal
+                    .beats
+                    .iter()
+                    .map(|b| Beat { number: b.beat_number, tempo_x100: b.tempo_x100, time_ms: b.time_ms })
+                    .collect::<Vec<_>>(),
+            );
             let mut tempos: Vec<u16> = existing.beats.iter().map(|b| b.2).collect();
             tempos.dedup();
             let bar = |beats: &[(f64, u16)]| beats.iter().find(|b| b.1 == 1).map(|b| b.0);
-            let their_bar = bar(&existing.beats.iter().map(|b| (f64::from(b.0) / 1e3, u16::from(b.1))).collect::<Vec<_>>());
-            let our_bar = bar(&decided.beats.iter().map(|b| (f64::from(b.time_ms) / 1e3, b.number)).collect::<Vec<_>>());
+            let their_bar =
+                bar(&existing.beats.iter().map(|b| (f64::from(b.0) / 1e3, u16::from(b.1))).collect::<Vec<_>>());
+            let our_bar =
+                bar(&decided.beats.iter().map(|b| (f64::from(b.time_ms) / 1e3, b.number)).collect::<Vec<_>>());
             let period = 60.0 / decided.bpm.max(1.0);
             let bars_agree = match (their_bar, our_bar) {
                 (Some(a), Some(b)) => {
@@ -1660,6 +1760,8 @@ mod tests {
                 track.title,
             );
         }
-        println!("{close} of {total} within 20 ms of the existing grid on nine beats in ten; {same_bar} with the same bar");
+        println!(
+            "{close} of {total} within 20 ms of the existing grid on nine beats in ten; {same_bar} with the same bar"
+        );
     }
 }

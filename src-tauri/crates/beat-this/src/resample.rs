@@ -47,9 +47,11 @@ pub fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
             .map(|tap| {
                 let t = tap as f64 - fraction;
                 let x = 2.0 * cutoff * t;
-                let sinc = if x.abs() < 1e-12 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
+                let sinc =
+                    if x.abs() < 1e-12 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
                 let across = t / (reach as f64 + 1.0);
-                let window = if across.abs() < 1.0 { bessel_i0(KAISER_BETA * (1.0 - across * across).sqrt()) } else { 0.0 };
+                let window =
+                    if across.abs() < 1.0 { bessel_i0(KAISER_BETA * (1.0 - across * across).sqrt()) } else { 0.0 };
                 sinc * window
             })
             .collect();
@@ -72,7 +74,18 @@ pub fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
             filter.iter().zip(&samples[first as usize..]).map(|(w, s)| w * s).sum()
         } else {
             // Past either end there is silence.
-            filter.iter().enumerate().map(|(i, w)| { let at = first + i as isize; if (0..=last).contains(&at) { w * samples[at as usize] } else { 0.0 } }).sum()
+            filter
+                .iter()
+                .enumerate()
+                .map(|(i, w)| {
+                    let at = first + i as isize;
+                    if (0..=last).contains(&at) {
+                        w * samples[at as usize]
+                    } else {
+                        0.0
+                    }
+                })
+                .sum()
         };
         out.push(value);
     }
@@ -88,7 +101,9 @@ mod tests {
     fn a_tone_survives() {
         for from in [44100_u32, 48000, 96000, 16000] {
             let hz = 1000.0_f64;
-            let input: Vec<f32> = (0..from as usize).map(|i| (std::f64::consts::TAU * hz * i as f64 / f64::from(from)).sin() as f32).collect();
+            let input: Vec<f32> = (0..from as usize)
+                .map(|i| (std::f64::consts::TAU * hz * i as f64 / f64::from(from)).sin() as f32)
+                .collect();
             let out = resample(&input, from, 22050);
             assert!((out.len() as i64 - 22050).abs() <= 1, "{} samples from {from}", out.len());
             for (i, got) in out.iter().enumerate().skip(2000).take(18000) {
@@ -101,7 +116,8 @@ mod tests {
     /// Everything above the new Nyquist frequency is gone.
     #[test]
     fn aliases_are_filtered() {
-        let input: Vec<f32> = (0..44100).map(|i| (std::f64::consts::TAU * 15000.0 * f64::from(i) / 44100.0).sin() as f32).collect();
+        let input: Vec<f32> =
+            (0..44100).map(|i| (std::f64::consts::TAU * 15000.0 * f64::from(i) / 44100.0).sin() as f32).collect();
         let out = resample(&input, 44100, 22050);
         let peak = out[1000..20000].iter().fold(0.0_f32, |m, v| m.max(v.abs()));
         assert!(peak < 1e-3, "a 15 kHz tone left {peak}");

@@ -3,10 +3,10 @@
 //! tracks the status the window shows.
 
 use serde::Serialize;
+use soulseek_rs::{CancelHandle, Client, ClientSettings, SessionLoss, SoulseekRs};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant};
-use soulseek_rs::{CancelHandle, Client, ClientSettings, SessionLoss, SoulseekRs};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
@@ -22,22 +22,24 @@ const LISTEN_PORT: u16 = 50300;
 const SESSION_POLL_INTERVAL: Duration = Duration::from_secs(2);
 /// Pauses before connecting again after each failure in a row; the last
 /// repeats.
-const RECONNECT_DELAYS: [Duration; 4] = [
-    Duration::from_secs(5),
-    Duration::from_secs(15),
-    Duration::from_secs(60),
-    Duration::from_secs(5 * 60),
-];
+const RECONNECT_DELAYS: [Duration; 4] =
+    [Duration::from_secs(5), Duration::from_secs(15), Duration::from_secs(60), Duration::from_secs(5 * 60)];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "state", rename_all = "camelCase")]
 pub enum SoulseekStatus {
     NeedsCredentials,
     /// Not logged in yet; `detail` is why the last try failed.
-    Connecting { detail: Option<String> },
-    Online { username: String },
+    Connecting {
+        detail: Option<String>,
+    },
+    Online {
+        username: String,
+    },
     Stopped,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 pub struct Soulseek {
@@ -77,11 +79,7 @@ impl Soulseek {
             SoulseekStatus::Error { message } => return Err(AppError::SoulseekFailed(message)),
             _ => return Err(AppError::SoulseekNotReady),
         }
-        self.client
-            .read()
-            .expect("client lock poisoned")
-            .clone()
-            .ok_or(AppError::SoulseekNotReady)
+        self.client.read().expect("client lock poisoned").clone().ok_or(AppError::SoulseekNotReady)
     }
 
     /// Waits for Soulseek to come online, e.g. for jobs queued right after launch.

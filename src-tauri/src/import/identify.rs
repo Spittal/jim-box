@@ -15,18 +15,16 @@ use crate::library;
 use crate::rekordbox::Collection;
 use crate::sources::Sources;
 use crate::state::{
-    AlbumProposal, Confidence, ExistingTags, ItemStatus, LibraryItem, LibraryPhase, Proposal, Settings,
-    SettingsState, TrackMetadata, TrackRequest,
+    AlbumProposal, Confidence, ExistingTags, ItemStatus, LibraryItem, LibraryPhase, Proposal, Settings, SettingsState,
+    TrackMetadata, TrackRequest,
 };
 
 /// Looks the given collection tracks up and proposes tags and a path for
 /// each. Takes about a second a file: MusicBrainz allows one request a second.
 pub fn identify(app: &AppHandle, track_ids: Vec<String>) -> AppResult<()> {
     let collection = app.state::<Collection>();
-    let files: Vec<(String, PathBuf)> = track_ids
-        .into_iter()
-        .filter_map(|id| collection.path_of(&id).map(|path| (id, path)))
-        .collect();
+    let files: Vec<(String, PathBuf)> =
+        track_ids.into_iter().filter_map(|id| collection.path_of(&id).map(|path| (id, path))).collect();
     if files.is_empty() {
         return Err(AppError::Validation("Those tracks are no longer in the collection".into()));
     }
@@ -98,7 +96,8 @@ async fn identify_items(app: &AppHandle, pending: Vec<LibraryItem>) {
                         Some(track) => {
                             let meta = candidate.release.tracks[track].metadata.clone();
                             let proposal =
-                                propose(app, &item, layout, meta, candidate.confidence, None, Some(album.clone())).await;
+                                propose(app, &item, layout, meta, candidate.confidence, None, Some(album.clone()))
+                                    .await;
                             finish_item(app, &item, Ok(Some(proposal)));
                             done += 1;
                         }
@@ -124,11 +123,8 @@ async fn identify_items(app: &AppHandle, pending: Vec<LibraryItem>) {
 /// A file's size and modified time (ms since the epoch).
 pub(super) fn file_stamp(path: &Path) -> (u64, Option<u64>) {
     let Ok(info) = std::fs::metadata(path) else { return (0, None) };
-    let modified = info
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as u64);
+    let modified =
+        info.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
     (info.len(), modified)
 }
 

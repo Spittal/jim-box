@@ -54,7 +54,8 @@ struct Rotary {
 impl Rotary {
     fn new(freqs: &[f32], positions: usize) -> Self {
         assert_eq!(freqs.len(), HEAD / 2);
-        let (mut cos, mut sin) = (Vec::with_capacity(positions * freqs.len()), Vec::with_capacity(positions * freqs.len()));
+        let (mut cos, mut sin) =
+            (Vec::with_capacity(positions * freqs.len()), Vec::with_capacity(positions * freqs.len()));
         for position in 0..positions {
             for freq in freqs {
                 let angle = position as f32 * freq;
@@ -212,7 +213,8 @@ impl Conv {
             for i in 0..inputs {
                 for f in 0..across {
                     for t in 0..3 {
-                        kernel[o * across * 3 * inputs + (f * 3 + t) * inputs + i] = tensor.data[((o * inputs + i) * across + f) * 3 + t];
+                        kernel[o * across * 3 * inputs + (f * 3 + t) * inputs + i] =
+                            tensor.data[((o * inputs + i) * across + f) * 3 + t];
                     }
                 }
             }
@@ -306,7 +308,9 @@ impl Model {
         let layers = (0..)
             .map(|i| format!("transformer_blocks.layers.{i}"))
             .take_while(|name| weights.has(&format!("{name}.0.norm.gamma")))
-            .map(|name| (Attention::load(weights, &format!("{name}.0")), FeedForward::load(weights, &format!("{name}.1"))))
+            .map(|name| {
+                (Attention::load(weights, &format!("{name}.0")), FeedForward::load(weights, &format!("{name}.1")))
+            })
             .collect();
         Self {
             input_scale,

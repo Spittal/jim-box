@@ -56,7 +56,11 @@ pub enum Destination {
     /// A playlist found by name under these folders (from `under`, or the
     /// top level), made where there's none, and made to hold exactly what's
     /// brought in, in its order.
-    Named { under: Option<String>, folders: Vec<String>, name: String },
+    Named {
+        under: Option<String>,
+        folders: Vec<String>,
+        name: String,
+    },
 }
 
 /// Some of the tracks brought in, by their place among them, and where they go.
@@ -206,12 +210,14 @@ impl Collection {
             })
             .collect();
         let unmatched: Vec<usize> = (0..items.len()).filter(|&at| found[at].is_none()).collect();
-        let names: Vec<(&str, &str)> = unmatched.iter().map(|&at| (items[at].title.as_str(), items[at].artist.as_str())).collect();
+        let names: Vec<(&str, &str)> =
+            unmatched.iter().map(|&at| (items[at].title.as_str(), items[at].artist.as_str())).collect();
         for (&at, id) in unmatched.iter().zip(self.find_tracks(&names)) {
             let Some(row) = id.as_deref().and_then(|id| loaded.index.row_of(id)) else { continue };
             let row = row as usize;
             if loaded.index.length_sec[row].abs_diff(items[at].duration_sec) <= SAME_LENGTH_SECS {
-                found[at] = Some((id.unwrap_or_default(), PathBuf::from(local_path(loaded.index.folder_path.get(row)))));
+                found[at] =
+                    Some((id.unwrap_or_default(), PathBuf::from(local_path(loaded.index.folder_path.get(row)))));
             }
         }
         let share_root = loaded.location.share_root.clone();
@@ -234,7 +240,8 @@ impl Collection {
             let files: Vec<PathBuf> = copied.iter().map(|(_, path)| path.clone()).collect();
             // One call, which can't say how far through it is.
             progress(TransferProgress::stage("adding", 0, 0));
-            let outcomes = if files.is_empty() { Vec::new() } else { writer.import_files(&files).map_err(rekordbox_err)? };
+            let outcomes =
+                if files.is_empty() { Vec::new() } else { writer.import_files(&files).map_err(rekordbox_err)? };
             for ((at, path), outcome) in copied.iter().zip(outcomes) {
                 match outcome {
                     ImportOutcome::Added(id) => {
@@ -246,7 +253,10 @@ impl Collection {
                 }
             }
             for (at, (item, target)) in items.iter().zip(&found).enumerate() {
-                progress(TransferProgress { title: item.title.clone(), ..TransferProgress::stage("carrying", at, total) });
+                progress(TransferProgress {
+                    title: item.title.clone(),
+                    ..TransferProgress::stage("carrying", at, total)
+                });
                 let Some((id, audio)) = target else { continue };
                 if let Err(e) = carry(writer, &share_root, id, audio, item) {
                     report.failed.push(format!("{}: {e}", item.title));
@@ -257,7 +267,8 @@ impl Collection {
             }
             for (at, (into, members)) in placements.iter().enumerate() {
                 progress(TransferProgress::stage("placing", at, placements.len()));
-                let ids: Vec<String> = members.iter().filter_map(|&at| found.get(at)?.as_ref().map(|(id, _)| id.clone())).collect();
+                let ids: Vec<String> =
+                    members.iter().filter_map(|&at| found.get(at)?.as_ref().map(|(id, _)| id.clone())).collect();
                 let playlist = place(writer, &ids, into)?;
                 report.playlist_id = report.playlist_id.take().or(playlist);
             }
@@ -445,7 +456,14 @@ fn cue_entries(db: &rbl_db::Library, track_id: &str) -> AppResult<Vec<rbl_anlz::
         .map_err(rekordbox_err)?;
     let rows = statement
         .query_map([track_id], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?, r.get::<_, i64>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?))
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, i64>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+            ))
         })
         .map_err(rekordbox_err)?;
     let mut cues = Vec::new();
@@ -461,7 +479,11 @@ fn cue_entries(db: &rbl_db::Library, track_id: &str) -> AppResult<Vec<rbl_anlz::
             kind: if loop_end.is_some() { 2 } else { 1 },
             time_ms,
             loop_time_ms: loop_end.unwrap_or(0),
-            color_id: if hot_cue == 0 { rbl_anlz::cues::memory_colour_row(color) } else { u8::try_from(table).unwrap_or(0) },
+            color_id: if hot_cue == 0 {
+                rbl_anlz::cues::memory_colour_row(color)
+            } else {
+                u8::try_from(table).unwrap_or(0)
+            },
             comment: Some(comment).filter(|c| !c.is_empty()),
             color_code: (hot_cue > 0).then(|| u8::try_from(table).unwrap_or(0)),
             rgb: None,
@@ -481,7 +503,12 @@ mod tests {
 
     #[test]
     fn copies_land_under_the_artist_and_album() {
-        let placed = copy_place(Path::new("/music/Imported"), "Daft Punk", "Discovery", Path::new("/stick/Contents/x/One More Time.mp3"));
+        let placed = copy_place(
+            Path::new("/music/Imported"),
+            "Daft Punk",
+            "Discovery",
+            Path::new("/stick/Contents/x/One More Time.mp3"),
+        );
         assert!(placed.starts_with("/music/Imported"));
         assert!(placed.ends_with("One More Time.mp3"));
         assert!(placed.to_string_lossy().contains("Daft Punk"));
@@ -499,12 +526,19 @@ mod tests {
             let name = if n < 2 { "Same.wav".to_owned() } else { format!("Song {n}.wav") };
             let file = dir.join(name);
             wav(&file, 2 + u32::try_from(n).unwrap());
-            items.push(Incoming { title: format!("t{n}"), artist: "A".into(), album: "B".into(), file, ..Incoming::default() });
+            items.push(Incoming {
+                title: format!("t{n}"),
+                artist: "A".into(),
+                album: "B".into(),
+                file,
+                ..Incoming::default()
+            });
         }
         let which: Vec<usize> = (0..items.len()).collect();
         let seen = Mutex::new(Vec::new());
-        let (_copies, copied, failed) =
-            copy_all(&items, &which, copy_to.path(), &|p| seen.lock().unwrap().push((p.done, p.bytes_done, p.bytes_total)));
+        let (_copies, copied, failed) = copy_all(&items, &which, copy_to.path(), &|p| {
+            seen.lock().unwrap().push((p.done, p.bytes_done, p.bytes_total))
+        });
         assert!(failed.is_empty(), "{failed:?}");
         assert_eq!(copied.iter().map(|(at, _)| *at).collect::<Vec<_>>(), which);
         for (at, path) in &copied {
@@ -526,7 +560,13 @@ mod tests {
         wav(&file, 20);
         let imported = from.import(std::slice::from_ref(&file), None).unwrap();
         let id = imported.track_ids[0].clone();
-        from.edit(crate::rekordbox::Edit::AddCue { track_id: id.clone(), slot: Some(0), position_ms: 1000, end_ms: None }).unwrap();
+        from.edit(crate::rekordbox::Edit::AddCue {
+            track_id: id.clone(),
+            slot: Some(0),
+            position_ms: 1000,
+            end_ms: None,
+        })
+        .unwrap();
         from.edit(crate::rekordbox::Edit::SetRating { track_id: id.clone(), stars: 4 }).unwrap();
 
         let incoming = from.incoming(&[id]).unwrap();

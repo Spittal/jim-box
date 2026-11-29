@@ -140,7 +140,11 @@ pub fn render(paths: &PathTemplates, meta: &TrackMetadata) -> PathBuf {
             // The file's own name can't be nothing: a title of only
             // punctuation ("?", "...") cleans away to that, and the file
             // would take its folder's name, beside the folder.
-            if cleaned.is_empty() && at == last { "Unknown Title".to_owned() } else { cleaned }
+            if cleaned.is_empty() && at == last {
+                "Unknown Title".to_owned()
+            } else {
+                cleaned
+            }
         })
         .filter(|segment| !segment.is_empty())
         .collect()
@@ -313,7 +317,10 @@ mod tests {
 
     #[test]
     fn converts_legacy_templates() {
-        assert_eq!(convert_legacy_template("{albumartist}/{album}/{track} {title}"), "$albumartist/$album/$track $title");
+        assert_eq!(
+            convert_legacy_template("{albumartist}/{album}/{track} {title}"),
+            "$albumartist/$album/$track $title"
+        );
         assert_eq!(convert_legacy_template("{track}_x {title} $5"), "${track}_x $title $$5");
     }
 
@@ -322,7 +329,10 @@ mod tests {
         let mut m = meta();
         m.compilation = true;
         m.album_artist = "Various Artists".into();
-        assert_eq!(render(&PathTemplates::default(), &m), PathBuf::from("Compilations/In Rainbows/04 Weird Fishes-Arpeggi"));
+        assert_eq!(
+            render(&PathTemplates::default(), &m),
+            PathBuf::from("Compilations/In Rainbows/04 Weird Fishes-Arpeggi")
+        );
         m.album = String::new();
         assert_eq!(render(&PathTemplates::default(), &m), PathBuf::from("Non-Album/Radiohead/Weird Fishes-Arpeggi"));
     }

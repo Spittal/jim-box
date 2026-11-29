@@ -12,12 +12,15 @@ fn peaks(logits: impl Fn(usize) -> f32, frames: usize) -> Vec<f64> {
     let mut run: Option<(usize, f64, f64)> = None; // last frame, mean, count
     for frame in 0..frames {
         let value = logits(frame);
-        let highest = (frame.saturating_sub(REACH)..(frame + REACH + 1).min(frames)).all(|other| logits(other) <= value);
+        let highest =
+            (frame.saturating_sub(REACH)..(frame + REACH + 1).min(frames)).all(|other| logits(other) <= value);
         if !(highest && value > 0.0) {
             continue;
         }
         run = Some(match run {
-            Some((last, mean, count)) if frame - last <= 1 => (frame, mean + (frame as f64 - mean) / (count + 1.0), count + 1.0),
+            Some((last, mean, count)) if frame - last <= 1 => {
+                (frame, mean + (frame as f64 - mean) / (count + 1.0), count + 1.0)
+            }
             Some((_, mean, _)) => {
                 found.push(mean);
                 (frame, frame as f64, 1.0)
@@ -35,7 +38,8 @@ fn peaks(logits: impl Fn(usize) -> f32, frames: usize) -> Vec<f64> {
 /// logits at `fps`. Each downbeat is moved onto its nearest beat.
 pub fn pick(logits: &[[f32; 2]], fps: f64) -> (Vec<f64>, Vec<f64>) {
     let beats: Vec<f64> = peaks(|frame| logits[frame][0], logits.len()).into_iter().map(|frame| frame / fps).collect();
-    let mut downbeats: Vec<f64> = peaks(|frame| logits[frame][1], logits.len()).into_iter().map(|frame| frame / fps).collect();
+    let mut downbeats: Vec<f64> =
+        peaks(|frame| logits[frame][1], logits.len()).into_iter().map(|frame| frame / fps).collect();
     if !beats.is_empty() {
         for downbeat in &mut downbeats {
             let after = beats.partition_point(|beat| beat < downbeat);

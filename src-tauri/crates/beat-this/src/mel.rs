@@ -62,7 +62,8 @@ pub fn spectrogram(samples: &[f32]) -> Vec<f32> {
     let frames = 1 + samples.len() / HOP;
     let filters = filters();
     let fft = RealFftPlanner::<f32>::new().plan_fft_forward(WINDOW);
-    let window: Vec<f32> = (0..WINDOW).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / WINDOW as f32).cos()).collect();
+    let window: Vec<f32> =
+        (0..WINDOW).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / WINDOW as f32).cos()).collect();
     let (mut input, mut spectrum) = (fft.make_input_vec(), fft.make_output_vec());
     let mut magnitude = [0.0_f32; BINS];
     let scale = (WINDOW as f32).sqrt().recip();

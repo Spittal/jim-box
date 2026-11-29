@@ -13,15 +13,17 @@ use super::ranking::{
 };
 use super::youtube::{self, Outcome};
 use super::JobStore;
+use crate::autotag;
 use crate::error::{AppError, AppResult};
 use crate::library::{self, TagMode};
 use crate::rekordbox::Arrival;
-use crate::autotag;
-use crate::sources::youtube::YtDlp;
-use crate::sources::Sources;
 use crate::soulseek::types::TransferPhase;
 use crate::soulseek::{can_save, staging_dir, Soulseek, SoulseekClient, UNSAVEABLE_NAME};
-use crate::state::{now_ms, Candidate, JobSource, JobStatus, SearchAttempt, Settings, SettingsState, TrackMetadata, TransferProgress};
+use crate::sources::youtube::YtDlp;
+use crate::sources::Sources;
+use crate::state::{
+    now_ms, Candidate, JobSource, JobStatus, SearchAttempt, Settings, SettingsState, TrackMetadata, TransferProgress,
+};
 
 /// How long to wait for Soulseek to connect before failing a job.
 const ONLINE_WAIT: Duration = Duration::from_secs(60);
@@ -37,12 +39,8 @@ const QUEUE_PLACE_INTERVAL: Duration = Duration::from_secs(30);
 /// When no peer answers any search, Soulseek is dropping them. That can last
 /// several minutes, so search again after each of these pauses (about half
 /// an hour in all) before giving up. Waiting jobs give up their slot.
-const QUIET_RETRY_DELAYS: [Duration; 4] = [
-    Duration::from_secs(45),
-    Duration::from_secs(3 * 60),
-    Duration::from_secs(10 * 60),
-    Duration::from_secs(20 * 60),
-];
+const QUIET_RETRY_DELAYS: [Duration; 4] =
+    [Duration::from_secs(45), Duration::from_secs(3 * 60), Duration::from_secs(10 * 60), Duration::from_secs(20 * 60)];
 
 /// Runs the full pipeline for a job.
 pub fn start(app: &AppHandle, id: Uuid) -> AppResult<()> {
@@ -257,9 +255,9 @@ async fn run(app: &AppHandle, id: Uuid, slot: OwnedSemaphorePermit) -> AppResult
     }
 
     match last_error {
-        Some(e) if tried > 1 => Err(AppError::Validation(format!(
-            "Tried {tried} sources without success. Last error: {e}"
-        ))),
+        Some(e) if tried > 1 => {
+            Err(AppError::Validation(format!("Tried {tried} sources without success. Last error: {e}")))
+        }
         Some(e) => Err(e),
         None => {
             store.update(app, id, |j| {
@@ -408,15 +406,18 @@ async fn complete_with_existing(app: &AppHandle, id: Uuid, existing: PathBuf) ->
 
 /// Whether the file on disk is lossless; false if it can't be read.
 async fn is_lossless_file(path: PathBuf) -> bool {
-    library::blocking(move || library::read_file(&path))
-        .await
-        .is_ok_and(|f| f.lossless)
+    library::blocking(move || library::read_file(&path)).await.is_ok_and(|f| f.lossless)
 }
 
 /// A copy of the track already in the library, and whether it's lossless:
 /// at its templated path, or the output of another finished download of the
 /// same recording. Lossless copies are preferred.
-async fn existing_copy(app: &AppHandle, id: Uuid, meta: &TrackMetadata, settings: &Settings) -> Option<(PathBuf, bool)> {
+async fn existing_copy(
+    app: &AppHandle,
+    id: Uuid,
+    meta: &TrackMetadata,
+    settings: &Settings,
+) -> Option<(PathBuf, bool)> {
     let relative = library::render(&settings.paths, meta);
     let mut paths: Vec<PathBuf> = library::AUDIO_EXTENSIONS
         .iter()
@@ -483,14 +484,8 @@ async fn attempt(app: &AppHandle, id: Uuid, index: usize) -> AppResult<()> {
 async fn try_candidate(app: &AppHandle, id: Uuid, client: &Arc<SoulseekClient>, index: usize) -> AppResult<()> {
     let store = app.state::<JobStore>();
     let job = store.get(id)?;
-    let candidate = job
-        .candidates
-        .get(index)
-        .cloned()
-        .ok_or_else(|| AppError::Validation("Unknown source".into()))?;
-    let meta = job
-        .metadata
-        .unwrap_or_else(|| TrackMetadata::from_request(&job.request));
+    let candidate = job.candidates.get(index).cloned().ok_or_else(|| AppError::Validation("Unknown source".into()))?;
+    let meta = job.metadata.unwrap_or_else(|| TrackMetadata::from_request(&job.request));
 
     store.update(app, id, |j| {
         j.status = JobStatus::Downloading;
@@ -547,7 +542,12 @@ pub(super) async fn complete(
 }
 
 /// Asks the peer for the file and follows the transfer until it's on disk.
-async fn download(app: &AppHandle, id: Uuid, client: &Arc<SoulseekClient>, candidate: &Candidate) -> AppResult<PathBuf> {
+async fn download(
+    app: &AppHandle,
+    id: Uuid,
+    client: &Arc<SoulseekClient>,
+    candidate: &Candidate,
+) -> AppResult<PathBuf> {
     let store = app.state::<JobStore>();
     let staging = staging_dir(app)?.join(id.to_string());
     // A partial file left by another peer's copy of the same name would be
@@ -610,9 +610,8 @@ async fn download(app: &AppHandle, id: Uuid, client: &Arc<SoulseekClient>, candi
         return Ok(expected);
     }
     // The name may not have survived as it was (e.g. characters invalid on this OS).
-    first_file_in(&staging)?.ok_or_else(|| {
-        AppError::Soulseek(format!("Download finished but no file found in {}", staging.display()))
-    })
+    first_file_in(&staging)?
+        .ok_or_else(|| AppError::Soulseek(format!("Download finished but no file found in {}", staging.display())))
 }
 
 /// Empties a job's staging folder of whatever a download left there.
@@ -665,10 +664,7 @@ fn first_file_in(dir: &Path) -> AppResult<Option<PathBuf>> {
     if !dir.is_dir() {
         return Ok(None);
     }
-    Ok(std::fs::read_dir(dir)?
-        .filter_map(Result::ok)
-        .map(|entry| entry.path())
-        .find(|path| path.is_file()))
+    Ok(std::fs::read_dir(dir)?.filter_map(Result::ok).map(|entry| entry.path()).find(|path| path.is_file()))
 }
 
 fn set_status(app: &AppHandle, id: Uuid, status: JobStatus) -> AppResult<()> {

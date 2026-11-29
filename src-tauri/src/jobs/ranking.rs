@@ -20,8 +20,19 @@ pub const MAX_REJECTED: usize = 30;
 /// Words that mark an alternate version. A file containing one is rejected
 /// unless the requested title contains it too.
 pub const VERSION_WORDS: [&str; 13] = [
-    "remix", "live", "instrumental", "karaoke", "acapella", "cappella", "demo", "cover", "edit",
-    "mix", "acoustic", "reprise", "rehearsal",
+    "remix",
+    "live",
+    "instrumental",
+    "karaoke",
+    "acapella",
+    "cappella",
+    "demo",
+    "cover",
+    "edit",
+    "mix",
+    "acoustic",
+    "reprise",
+    "rehearsal",
 ];
 
 /// A Soulseek search to run for a track.
@@ -116,7 +127,12 @@ pub struct Ranked {
 /// Ranks the results of `query`. Searches that don't name the artist can't
 /// rely on it, so their files must be filed under the right album, or have
 /// the artist in their path, to be accepted.
-pub fn rank_for(query: &SearchQuery, responses: &[SearchResponse], meta: &TrackMetadata, settings: &Settings) -> Ranked {
+pub fn rank_for(
+    query: &SearchQuery,
+    responses: &[SearchResponse],
+    meta: &TrackMetadata,
+    settings: &Settings,
+) -> Ranked {
     let ranked = rank(responses, meta, settings);
     match query.anchor {
         Anchor::Artist => ranked,
@@ -174,9 +190,7 @@ pub fn rank(responses: &[SearchResponse], meta: &TrackMetadata, settings: &Setti
     let target_secs = meta.duration_ms.map(|ms| (ms + 500) / 1000);
 
     let mut ranked = Ranked::default();
-    let files = responses
-        .iter()
-        .flat_map(|response| response.files.iter().map(move |file| (response, file)));
+    let files = responses.iter().flat_map(|response| response.files.iter().map(move |file| (response, file)));
     for (response, file) in files {
         let Some(format) = detect_format(file) else { continue };
         let lossless = format.is_lossless();
@@ -202,10 +216,7 @@ pub fn rank(responses: &[SearchResponse], meta: &TrackMetadata, settings: &Setti
 
         let parent = dirs.rsplit(['\\', '/']).next().unwrap_or_default();
         let context: HashSet<String> = version_context(basename).into_iter().chain(version_context(parent)).collect();
-        if let Some(word) = VERSION_WORDS
-            .iter()
-            .find(|w| context.contains(**w) && !requested_words.contains(**w))
-        {
+        if let Some(word) = VERSION_WORDS.iter().find(|w| context.contains(**w) && !requested_words.contains(**w)) {
             rejected.get_or_insert_with(|| format!("Looks like a different version (“{word}”)"));
         }
 
@@ -233,8 +244,7 @@ pub fn rank(responses: &[SearchResponse], meta: &TrackMetadata, settings: &Setti
             };
         }
 
-        let hi_res = file.bit_depth.is_some_and(|b| b > 16)
-            || file.sample_rate.is_some_and(|r| r > 48_000);
+        let hi_res = file.bit_depth.is_some_and(|b| b > 16) || file.sample_rate.is_some_and(|r| r > 48_000);
         if settings.prefer_hi_res && hi_res {
             score += 30;
         }
@@ -312,9 +322,7 @@ fn detect_format(file: &SearchFile) -> Option<AudioFormat> {
         "wav" => Some(AudioFormat::Wav),
         // .m4a is usually lossy AAC; only lossless ALAC reports a bit depth or a
         // bitrate far above AAC's range.
-        "m4a" | "alac"
-            if file.bit_depth.is_some() || file.bit_rate.is_some_and(|b| b >= 500) =>
-        {
+        "m4a" | "alac" if file.bit_depth.is_some() || file.bit_rate.is_some_and(|b| b >= 500) => {
             Some(AudioFormat::Alac)
         }
         "m4a" => Some(AudioFormat::Aac),
@@ -405,7 +413,10 @@ mod tests {
         m.title = "Alright".into();
         m.album = "To Pimp a Butterfly".into();
         let queries = search_queries(&m);
-        assert_eq!(queries.last(), Some(&SearchQuery { text: "to pimp a butterfly alright".into(), anchor: Anchor::Album }));
+        assert_eq!(
+            queries.last(),
+            Some(&SearchQuery { text: "to pimp a butterfly alright".into(), anchor: Anchor::Album })
+        );
         m.album = "Alright".into();
         assert!(search_queries(&m).iter().all(|q| q.anchor == Anchor::Artist));
     }
@@ -461,7 +472,11 @@ mod tests {
             "a",
             true,
             vec![
-                file(r"@@zsttx\Music\Ariana Grande\Albums\2019 - thank u, next\CD1\11 - thank u, next.flac", 207, Some(16)),
+                file(
+                    r"@@zsttx\Music\Ariana Grande\Albums\2019 - thank u, next\CD1\11 - thank u, next.flac",
+                    207,
+                    Some(16),
+                ),
                 file(r"Music\ArianaGrande-Singles\thank u next.flac", 207, Some(16)),
                 file(r"Music\Covers\Someone - thank u, next.flac", 207, Some(16)),
             ],
@@ -534,10 +549,7 @@ mod tests {
         let responses = vec![peer(
             "a",
             true,
-            vec![
-                file(r"DP\One More Time.wav", 320, Some(16)),
-                file(r"DP\One More Time.m4a", 320, Some(16)),
-            ],
+            vec![file(r"DP\One More Time.wav", 320, Some(16)), file(r"DP\One More Time.m4a", 320, Some(16))],
         )];
         assert!(rank(&responses, &meta(), &s).accepted.is_empty());
     }
@@ -547,11 +559,7 @@ mod tests {
         let mut m = meta();
         m.title = "One More Time (Radio Edit)".into();
         m.duration_ms = Some(235_000);
-        let responses = vec![peer(
-            "a",
-            true,
-            vec![file(r"DP\Singles\One More Time (Radio Edit).flac", 235, Some(16))],
-        )];
+        let responses = vec![peer("a", true, vec![file(r"DP\Singles\One More Time (Radio Edit).flac", 235, Some(16))])];
         assert_eq!(rank(&responses, &m, &settings()).accepted.len(), 1);
     }
 
@@ -566,14 +574,20 @@ mod tests {
             "a",
             true,
             vec![
-                file(r"Hundred_Waters-Communicating-WEB-FLAC-2017-DASH\02-hundred_waters-wave_to_anchor_(original_mix).flac", 279, Some(16)),
+                file(
+                    r"Hundred_Waters-Communicating-WEB-FLAC-2017-DASH\02-hundred_waters-wave_to_anchor_(original_mix).flac",
+                    279,
+                    Some(16),
+                ),
                 file(r"Hundred Waters\Remixes\Wave to Anchor (Club Mix).flac", 279, Some(16)),
             ],
         )];
         let ranked = rank(&responses, &m, &settings());
         assert_eq!(
             filenames(&ranked.accepted),
-            vec![r"Hundred_Waters-Communicating-WEB-FLAC-2017-DASH\02-hundred_waters-wave_to_anchor_(original_mix).flac"]
+            vec![
+                r"Hundred_Waters-Communicating-WEB-FLAC-2017-DASH\02-hundred_waters-wave_to_anchor_(original_mix).flac"
+            ]
         );
         assert_eq!(filenames(&ranked.rejected), vec![r"Hundred Waters\Remixes\Wave to Anchor (Club Mix).flac"]);
     }
@@ -645,7 +659,8 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     #[ignore]
     async fn live_soulseek_search() {
-        let (Ok(username), Ok(password)) = (std::env::var("SOULSEEK_USERNAME"), std::env::var("SOULSEEK_PASSWORD")) else {
+        let (Ok(username), Ok(password)) = (std::env::var("SOULSEEK_USERNAME"), std::env::var("SOULSEEK_PASSWORD"))
+        else {
             println!("Skipped: set SOULSEEK_USERNAME and SOULSEEK_PASSWORD to search Soulseek");
             return;
         };
@@ -714,7 +729,8 @@ mod tests {
                 if responses.iter().any(|r| !r.files.is_empty()) {
                     break;
                 }
-                if next == queries.len() && !artist_answered && queries.iter().all(|q| q.anchor != Anchor::ArtistInPath) {
+                if next == queries.len() && !artist_answered && queries.iter().all(|q| q.anchor != Anchor::ArtistInPath)
+                {
                     queries.extend(artist_free_queries(meta));
                 }
             }

@@ -104,7 +104,8 @@ fn with_store<R>(app: &AppHandle, file: &str, work: impl FnOnce(&Path, &mut Map<
 
 /// Writes a file's keys: whole, or not at all (see `library::write_atomic`).
 fn write_store(path: &Path, keys: &Map<String, Value>) {
-    let written = serde_json::to_vec(keys).map_err(std::io::Error::other).and_then(|bytes| library::write_atomic(path, &bytes));
+    let written =
+        serde_json::to_vec(keys).map_err(std::io::Error::other).and_then(|bytes| library::write_atomic(path, &bytes));
     if let Err(e) = written {
         error!("Failed to save {}: {e}", path.display());
     }
@@ -226,7 +227,10 @@ fn save_account(app: &AppHandle, account: &Account) {
 
 /// The open library's settings, with the accounts every library shares.
 /// A library opened for the first time gets `default_music_dir`.
-pub fn load_settings(app: &AppHandle, default_music_dir: impl FnOnce() -> AppResult<std::path::PathBuf>) -> AppResult<Settings> {
+pub fn load_settings(
+    app: &AppHandle,
+    default_music_dir: impl FnOnce() -> AppResult<std::path::PathBuf>,
+) -> AppResult<Settings> {
     let mut settings = match store_get::<Settings>(app, &open_file(app), SETTINGS_KEY) {
         Some(settings) => settings,
         None => Settings::new(default_music_dir()?),

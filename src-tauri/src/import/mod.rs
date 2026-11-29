@@ -95,22 +95,12 @@ impl LibraryStore {
     }
 
     fn get(&self, id: Uuid) -> Option<LibraryItem> {
-        self.items
-            .lock()
-            .expect("library lock poisoned")
-            .iter()
-            .find(|i| i.id == id)
-            .cloned()
+        self.items.lock().expect("library lock poisoned").iter().find(|i| i.id == id).cloned()
     }
 
     /// What's known about a collection track, if it has been looked at.
     fn for_track(&self, track_id: &str) -> Option<LibraryItem> {
-        self.items
-            .lock()
-            .expect("library lock poisoned")
-            .iter()
-            .find(|i| i.track_id == track_id)
-            .cloned()
+        self.items.lock().expect("library lock poisoned").iter().find(|i| i.track_id == track_id).cloned()
     }
 
     /// Adds items, each taking the place (and id) of an earlier one for the
@@ -166,11 +156,7 @@ impl LibraryStore {
     }
 
     fn task_running(&self) -> bool {
-        self.task
-            .lock()
-            .expect("task lock poisoned")
-            .as_ref()
-            .is_some_and(|t| !t.inner().is_finished())
+        self.task.lock().expect("task lock poisoned").as_ref().is_some_and(|t| !t.inner().is_finished())
     }
 
     /// Runs identifying or applying in the background; only one at a time.

@@ -82,10 +82,7 @@ fn open(app: &AppHandle) -> AppResult<()> {
     let rekordbox = Rekordbox::installed().map_err(|e| AppError::Rekordbox(e.to_string()))?;
     let master_db = rekordbox.configured_master_db();
     if !master_db.is_file() {
-        return Err(AppError::Validation(format!(
-            "There's no rekordbox library at {}",
-            master_db.display()
-        )));
+        return Err(AppError::Validation(format!("There's no rekordbox library at {}", master_db.display())));
     }
     let library = register(app, &rekordbox, master_db)?;
     start(app, library)

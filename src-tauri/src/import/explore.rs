@@ -100,9 +100,9 @@ fn folder_art(path: &Path) -> Option<Vec<u8>> {
     dirs.into_iter().flatten().find_map(|dir| {
         let entries: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.filter_map(Result::ok).map(|e| e.path()).collect();
         FOLDER_ART.iter().find_map(|name| {
-            let found = entries.iter().find(|p| {
-                p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(name))
-            })?;
+            let found = entries
+                .iter()
+                .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.eq_ignore_ascii_case(name)))?;
             std::fs::read(found).ok()
         })
     })
@@ -117,7 +117,8 @@ pub async fn redownload(app: &AppHandle, track_id: String) -> AppResult<Job> {
         .path_of(&track_id)
         .ok_or_else(|| AppError::Validation("That track is no longer in the collection".into()))?;
     let jobs_store = app.state::<JobStore>();
-    let replacing = jobs_store.read(|jobs| jobs.iter().find(|j| j.replaces.as_ref() == Some(&path) && !j.status.is_finished()).cloned());
+    let replacing = jobs_store
+        .read(|jobs| jobs.iter().find(|j| j.replaces.as_ref() == Some(&path) && !j.status.is_finished()).cloned());
     if let Some(job) = replacing {
         return Ok(job);
     }
@@ -128,7 +129,8 @@ pub async fn redownload(app: &AppHandle, track_id: String) -> AppResult<Job> {
         None => {
             let settings = app.state::<SettingsState>().snapshot();
             let (id, file) = (track_id.clone(), path.clone());
-            library::blocking(move || Ok(super::identify::read_item(settings.library_root_for(&file), id, file))).await?
+            library::blocking(move || Ok(super::identify::read_item(settings.library_root_for(&file), id, file)))
+                .await?
         }
     };
     let Some(request) = request_for(app, &item).await else {

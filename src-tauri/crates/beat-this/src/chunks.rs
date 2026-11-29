@@ -11,7 +11,8 @@ const BORDER: usize = 6;
 /// Where each chunk starts, in frames; negative is padding before the piece.
 fn starts(frames: usize) -> Vec<isize> {
     let (frames, step) = (frames as isize, (CHUNK - 2 * BORDER) as isize);
-    let mut starts: Vec<isize> = (0..).map(|i| i * step - BORDER as isize).take_while(|&s| s < frames - BORDER as isize).collect();
+    let mut starts: Vec<isize> =
+        (0..).map(|i| i * step - BORDER as isize).take_while(|&s| s < frames - BORDER as isize).collect();
     if starts.is_empty() {
         starts.push(-(BORDER as isize));
     }

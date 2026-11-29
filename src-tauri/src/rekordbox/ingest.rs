@@ -135,7 +135,8 @@ impl Collection {
         for loose in [false, true] {
             let fold = |title: &str| if loose { normalize(&strip_noise(title)) } else { normalize(title) };
             let titles: Vec<String> = wanted.iter().map(|(title, _)| fold(title)).collect();
-            let mut left = titles.iter().zip(&found).filter(|(title, found)| found.is_none() && !title.is_empty()).count();
+            let mut left =
+                titles.iter().zip(&found).filter(|(title, found)| found.is_none() && !title.is_empty()).count();
             for row in 0..index.len() {
                 if left == 0 {
                     break;
@@ -147,7 +148,11 @@ impl Collection {
                         continue;
                     }
                     let theirs = theirs.get_or_insert_with(|| normalize(index.artist_name(row as u32)));
-                    if artist.is_empty() || theirs == artist || theirs.contains(artist.as_str()) || artist.contains(theirs.as_str()) {
+                    if artist.is_empty()
+                        || theirs == artist
+                        || theirs.contains(artist.as_str())
+                        || artist.contains(theirs.as_str())
+                    {
                         found[at] = Some(index.ids[row].to_string());
                         left -= 1;
                     }
@@ -171,9 +176,7 @@ fn take_in_one(writer: &mut Writer, arrival: &Arrival, playlists: &mut HashMap<S
     };
     let id = if let Some(id) = previous {
         // The track follows its file: cues, grid and playlists stay with it.
-        writer
-            .relocate_with_undo(&[(id.clone(), path.to_path_buf())])
-            .map_err(rekordbox_err)?;
+        writer.relocate_with_undo(&[(id.clone(), path.to_path_buf())]).map_err(rekordbox_err)?;
         if !arrival.moved_only {
             writer.reload_tags(&id).map_err(rekordbox_err)?;
         }
@@ -300,7 +303,11 @@ mod tests {
         let (one, two) = (music.join("one.wav"), music.join("two.wav"));
         wav(&one);
         wav(&two);
-        let arrival = |path: &Path| Arrival { path: path.to_path_buf(), playlist: Some("From Spotify".into()), ..Default::default() };
+        let arrival = |path: &Path| Arrival {
+            path: path.to_path_buf(),
+            playlist: Some("From Spotify".into()),
+            ..Default::default()
+        };
 
         let taken = collection.take_in(&[arrival(&one), arrival(&music.join("missing.wav"))]).unwrap();
         assert!(taken[0].is_ok() && taken[1].is_err());
@@ -361,7 +368,11 @@ mod tests {
         let (old, new) = (music.join("elsewhere/old.wav"), music.join("library/new.wav"));
         wav(&old);
         let id = collection.import(std::slice::from_ref(&old), None).unwrap().track_ids.remove(0);
-        let edit = super::super::Edit::SetField { track_id: id.clone(), field: "title".into(), value: "Named in rekordbox".into() };
+        let edit = super::super::Edit::SetField {
+            track_id: id.clone(),
+            field: "title".into(),
+            value: "Named in rekordbox".into(),
+        };
         collection.edit(edit).unwrap();
         let title = |collection: &Collection| {
             let rows = collection.tracks(&query(Source::Collection, Sort::Title), 0, 1000).unwrap().rows;

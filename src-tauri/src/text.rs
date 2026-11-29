@@ -27,20 +27,13 @@ fn is_noise(annotation: &str) -> bool {
 /// ASCII-folded, lowercased, punctuation replaced by single spaces.
 pub fn normalize(s: &str) -> String {
     let folded = deunicode(s).to_lowercase();
-    let spaced: String = folded
-        .chars()
-        .map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' })
-        .collect();
+    let spaced: String = folded.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { ' ' }).collect();
     spaced.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Normalized words, dropping "and" since titles alternate between "and" and "&".
 pub fn tokens(s: &str) -> Vec<String> {
-    normalize(s)
-        .split(' ')
-        .filter(|t| !t.is_empty() && *t != "and")
-        .map(str::to_string)
-        .collect()
+    normalize(s).split(' ').filter(|t| !t.is_empty() && *t != "and").map(str::to_string).collect()
 }
 
 /// Removes annotations like "(feat. X)" or "[Remastered 2011]" from a title.
@@ -102,8 +95,26 @@ fn cut_at_first<'a>(s: &'a str, separators: &[&str]) -> &'a str {
 /// Words marking a title annotation as a version rather than part of the name,
 /// e.g. "(Four Tet Remix)" but not "(Drop It to the Floor)".
 const VERSION_MARKERS: [&str; 20] = [
-    "remix", "remixed", "mix", "edit", "rerub", "dub", "version", "live", "instrumental", "acoustic",
-    "rework", "vip", "refix", "flip", "demo", "extended", "radio", "reprise", "session", "sesh",
+    "remix",
+    "remixed",
+    "mix",
+    "edit",
+    "rerub",
+    "dub",
+    "version",
+    "live",
+    "instrumental",
+    "acoustic",
+    "rework",
+    "vip",
+    "refix",
+    "flip",
+    "demo",
+    "extended",
+    "radio",
+    "reprise",
+    "session",
+    "sesh",
 ];
 
 /// Words of annotations that only name the default cut of a track, e.g.
@@ -165,10 +176,7 @@ mod tests {
             split_version("Money Folder (Four Tet Remix)"),
             ("Money Folder".into(), Some("Four Tet Remix".into()))
         );
-        assert_eq!(
-            split_version("Blame It (feat. T-Pain) (Club Mix)"),
-            ("Blame It".into(), Some("Club Mix".into()))
-        );
+        assert_eq!(split_version("Blame It (feat. T-Pain) (Club Mix)"), ("Blame It".into(), Some("Club Mix".into())));
         assert_eq!(split_version("Bayside - Radio Edit").0, "Bayside");
         assert_eq!(split_version("Hey Baby (Drop It to the Floor)").1, None);
         assert_eq!(split_version("(wave to anchor)").0, "(wave to anchor)");

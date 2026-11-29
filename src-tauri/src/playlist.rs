@@ -234,8 +234,11 @@ async fn read(app: &AppHandle, input: &str, rematch: bool) -> AppResult<Playlist
     let saved = store.get(&playlist.id);
     let known = saved.as_ref().map(|p| p.entries.as_slice()).unwrap_or_default();
 
-    let unchanged = known.len() == playlist.tracks.len() && known.iter().zip(&playlist.tracks).all(|(e, t)| e.track == *t);
-    if let Some(saved) = saved.as_ref().filter(|p| unchanged && !(rematch && p.entries.iter().any(|e| e.request.is_none()))) {
+    let unchanged =
+        known.len() == playlist.tracks.len() && known.iter().zip(&playlist.tracks).all(|(e, t)| e.track == *t);
+    if let Some(saved) =
+        saved.as_ref().filter(|p| unchanged && !(rematch && p.entries.iter().any(|e| e.request.is_none())))
+    {
         store.touch(&saved.id);
         return Ok(PlaylistMatch { loaded_at: now_ms(), ..saved.clone() });
     }
@@ -245,7 +248,9 @@ async fn read(app: &AppHandle, input: &str, rematch: bool) -> AppResult<Playlist
     let mut reused = 0;
     for (done, track) in playlist.tracks.into_iter().enumerate() {
         let _ = app.emit("playlist-progress", PlaylistProgress { done, total });
-        if let Some(known) = known.iter().find(|e| e.track == track && !e.unsearched && (e.request.is_some() || !rematch)) {
+        if let Some(known) =
+            known.iter().find(|e| e.track == track && !e.unsearched && (e.request.is_some() || !rematch))
+        {
             entries.push(known.clone());
             reused += 1;
             continue;
@@ -344,9 +349,7 @@ pub async fn link(app: &AppHandle, input: &str, rekordbox_id: String) -> AppResu
     playlist.settings = saved.map(|p| p.settings).unwrap_or_default();
     reconcile(app, playlist).await?;
     let _ = app.emit("collection-changed", app.state::<crate::ingest::ArrivalQueue>().waiting());
-    linked(app, rekordbox_id)
-        .await?
-        .ok_or_else(|| AppError::Validation("The playlist couldn't be linked".into()))
+    linked(app, rekordbox_id).await?.ok_or_else(|| AppError::Validation("The playlist couldn't be linked".into()))
 }
 
 /// Reads every linked playlist again and brings rekordbox in step, every
@@ -739,17 +742,17 @@ mod tests {
     #[ignore]
     async fn live_playlist_match_rate() {
         let sources = Sources::new();
-        let playlist = sources
-            .spotify
-            .playlist("https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe")
-            .await
-            .unwrap();
+        let playlist =
+            sources.spotify.playlist("https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe").await.unwrap();
         let mut matched = 0;
         for track in &playlist.tracks {
             match autotag::find_track(&sources, &hint(track)).await.unwrap() {
                 Some((request, confidence)) => {
                     matched += 1;
-                    println!("{confidence:?}\t{} - {}  =>  {} - {}", track.artists[0], track.title, request.artist, request.title);
+                    println!(
+                        "{confidence:?}\t{} - {}  =>  {} - {}",
+                        track.artists[0], track.title, request.artist, request.title
+                    );
                 }
                 None => println!("NONE\t{} - {} ({}s)", track.artists[0], track.title, track.duration_secs),
             }
@@ -766,7 +769,10 @@ mod tests {
         for (title, artist, secs) in [("Wave to Anchor", "Hundred Waters", 279), ("Immaterial", "SOPHIE", 233)] {
             let track = SpotifyTrack { title: title.into(), artists: vec![artist.into()], duration_secs: secs };
             let (request, confidence) = autotag::find_track(&sources, &hint(&track)).await.unwrap().expect("no match");
-            println!("{confidence:?} {} - {} ({}, {}s)", request.artist, request.title, request.album, request.duration_secs);
+            println!(
+                "{confidence:?} {} - {} ({}, {}s)",
+                request.artist, request.title, request.album, request.duration_secs
+            );
             assert!(request.mb_recording_id.is_some());
             let meta = autotag::resolve(&sources, &request).await;
             println!("  tagged as {} / {} / {:?} {}", meta.album_artist, meta.album, meta.track_number, meta.title);

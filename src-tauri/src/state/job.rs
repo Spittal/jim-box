@@ -24,10 +24,7 @@ pub enum JobStatus {
 
 impl JobStatus {
     pub fn is_finished(self) -> bool {
-        matches!(
-            self,
-            Self::Completed | Self::NotFound | Self::Failed | Self::Cancelled
-        )
+        matches!(self, Self::Completed | Self::NotFound | Self::Failed | Self::Cancelled)
     }
 }
 

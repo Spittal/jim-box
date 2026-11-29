@@ -4,7 +4,6 @@ use std::sync::Mutex;
 
 use super::TrackMetadata;
 
-
 /// Formats the app knows how to find and tag. Lossy ones are only a fallback
 /// for tracks with no lossless copy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

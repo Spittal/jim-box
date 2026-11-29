@@ -95,10 +95,8 @@ pub fn pick_release(releases: &[&ReleaseSummary], album_hint: &str, title: &str)
         score(a).cmp(&score(b)).then_with(|| earlier_date(b.date.as_deref(), a.date.as_deref()))
     })?;
     let hint_is_single = hint == normalize(title);
-    let unwanted_compilation = best.compilation
-        && !matches_hint(best)
-        && !hint.is_empty()
-        && (best.various_artists || !hint_is_single);
+    let unwanted_compilation =
+        best.compilation && !matches_hint(best) && !hint.is_empty() && (best.various_artists || !hint_is_single);
     (!unwanted_compilation).then_some(index)
 }
 

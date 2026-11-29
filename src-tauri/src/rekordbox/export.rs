@@ -81,7 +81,11 @@ impl Collection {
                     } else {
                         TrackSource::Playlist(index)
                     };
-                    named.push((playlists.ids.get(index).copied().unwrap_or(0), playlists.name(index).to_owned(), source));
+                    named.push((
+                        playlists.ids.get(index).copied().unwrap_or(0),
+                        playlists.name(index).to_owned(),
+                        source,
+                    ));
                 }
             }
         }

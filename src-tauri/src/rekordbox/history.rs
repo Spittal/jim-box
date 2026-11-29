@@ -38,7 +38,11 @@ pub(super) enum Step {
     /// A rating, colour, comment or text field.
     Track(TrackEdit),
     Cues(CueRevision),
-    Lock { track_id: String, before: bool, after: bool },
+    Lock {
+        track_id: String,
+        before: bool,
+        after: bool,
+    },
     /// A beat grid, in the track's analysis files, and what the app knew of
     /// it (whose grid it was, whether it had been reviewed).
     Grid {
@@ -50,7 +54,10 @@ pub(super) enum Step {
     },
     /// Tracks out of the collection: first out of each playlist they were
     /// in, then gone themselves. Their files stayed where they were.
-    TracksDeleted { track_ids: Vec<String>, removals: Vec<PlaylistTrackRemoval> },
+    TracksDeleted {
+        track_ids: Vec<String>,
+        removals: Vec<PlaylistTrackRemoval>,
+    },
 }
 
 /// What stops an undo or redo: something else has changed what it would
@@ -113,7 +120,13 @@ impl Step {
                 if prepare::grid_beats(writer, index, track_id).as_ref() != Some(from) {
                     return Err(conflict("the track's beat grid has changed since"));
                 }
-                prepare::change_grid(writer, index, track_id, prepare::GridChange::Restore { beats: to.clone() }, None)?;
+                prepare::change_grid(
+                    writer,
+                    index,
+                    track_id,
+                    prepare::GridChange::Restore { beats: to.clone() },
+                    None,
+                )?;
                 grids.put(track_id, state.clone());
             }
             Self::TracksDeleted { track_ids, removals } => {
@@ -241,23 +254,29 @@ impl History {
 
     /// The change to undo (`back`) or redo, taken out.
     pub fn take(&mut self, back: bool) -> Option<Entry> {
-        if back { self.done.pop() } else { self.undone.pop() }
+        if back {
+            self.done.pop()
+        } else {
+            self.undone.pop()
+        }
     }
 
     /// Keeps an entry that was undone (`back`) or redone, for the other.
     pub fn put(&mut self, back: bool, entry: Entry) {
-        if back { self.undone.push(entry) } else { self.done.push(entry) }
+        if back {
+            self.undone.push(entry)
+        } else {
+            self.done.push(entry)
+        }
     }
 }
 
 /// rekordbox's count of the changes made to the library on this machine,
 /// which every writer of it moves on.
 pub(super) fn update_count(conn: &Connection) -> Option<i64> {
-    conn.query_row(
-        "SELECT COALESCE(int_1, 0) FROM agentRegistry WHERE registry_id = 'localUpdateCount'",
-        [],
-        |row| row.get(0),
-    )
+    conn.query_row("SELECT COALESCE(int_1, 0) FROM agentRegistry WHERE registry_id = 'localUpdateCount'", [], |row| {
+        row.get(0)
+    })
     .ok()
 }
 
@@ -345,7 +364,9 @@ fn revive_tracks(writer: &Writer, track_ids: &[String]) -> AppResult<()> {
         let marks = vec!["?"; chunk.len()].join(",");
         let again: bool = tx
             .query_row(
-                &format!("SELECT EXISTS (SELECT 1 FROM djmdContent WHERE rb_local_deleted = 0 AND FolderPath IN ({marks}))"),
+                &format!(
+                    "SELECT EXISTS (SELECT 1 FROM djmdContent WHERE rb_local_deleted = 0 AND FolderPath IN ({marks}))"
+                ),
                 params_from_iter(chunk),
                 |row| row.get(0),
             )
@@ -388,9 +409,11 @@ fn next_usn(conn: &Connection) -> AppResult<i64> {
     let mut highest = update_count(conn).ok_or_else(|| AppError::Rekordbox("missing local update counter".into()))?;
     for table in ["djmdContent", "djmdPlaylist", "djmdSongPlaylist", "djmdSongHotCueBanklist"] {
         let exists: bool = conn
-            .query_row("SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)", [table], |row| {
-                row.get(0)
-            })
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1)",
+                [table],
+                |row| row.get(0),
+            )
             .map_err(rekordbox_err)?;
         if exists {
             let max: i64 = conn

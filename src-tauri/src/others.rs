@@ -414,7 +414,9 @@ pub fn plugged(app: &AppHandle) -> Vec<Plugged> {
             if Stick::holds_export(&device.mount_point) {
                 found.push((Kind::Stick, device.mount_point.clone()));
             }
-            found.extend(rbl_devices::libraries::on_volume(&device.mount_point).into_iter().map(|db| (Kind::Library, db)));
+            found.extend(
+                rbl_devices::libraries::on_volume(&device.mount_point).into_iter().map(|db| (Kind::Library, db)),
+            );
             found.into_iter().map(move |(kind, path)| Plugged { name: device.name.clone(), path, kind })
         })
         .filter(|p| !open.iter().any(|o| o.path == p.path))
@@ -435,7 +437,8 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         reopen(&handle);
         let watching = handle.clone();
-        let watcher = rbl_devices::MountWatcher::start(rbl_devices::mounts::INTERVAL, move || volumes_changed(&watching));
+        let watcher =
+            rbl_devices::MountWatcher::start(rbl_devices::mounts::INTERVAL, move || volumes_changed(&watching));
         *handle.state::<Others>().watcher.lock().expect("watcher lock poisoned") = Some(watcher);
     });
 }
@@ -511,7 +514,9 @@ pub fn split_query(query: &TrackQuery) -> AppResult<(Option<String>, TrackQuery)
     query.source = match query.source {
         ListSource::Collection => ListSource::Collection,
         ListSource::Playlist { id } => ListSource::Playlist { id: untag(&id).1.to_owned() },
-        ListSource::Playlists { ids } => ListSource::Playlists { ids: ids.iter().map(|id| untag(id).1.to_owned()).collect() },
+        ListSource::Playlists { ids } => {
+            ListSource::Playlists { ids: ids.iter().map(|id| untag(id).1.to_owned()).collect() }
+        }
     };
     query.library = None;
     Ok((library, query))
@@ -661,7 +666,12 @@ pub fn previews(app: &AppHandle, ids: &[String], prefer: u8) -> AppResult<Vec<Pr
     Ok(out)
 }
 
-pub fn decode_audio(app: &AppHandle, library: &str, own: &str, sink: impl FnMut(crate::rekordbox::Audio) -> bool) -> AppResult<()> {
+pub fn decode_audio(
+    app: &AppHandle,
+    library: &str,
+    own: &str,
+    sink: impl FnMut(crate::rekordbox::Audio) -> bool,
+) -> AppResult<()> {
     match track(app, library, own)? {
         Track::Library(other, id) | Track::Stick(other, id) => match &other.source {
             Source::Library(collection) => collection.decode_audio(&id, sink),
@@ -698,7 +708,9 @@ pub fn edit(app: &AppHandle, library: &str, edit: Edit, group: Option<String>) -
         Source::Library(collection) => {
             if let Edit::AddTracks { track_ids, .. } = &edit {
                 if track_ids.iter().any(|id| stick::master_of(id).is_some()) {
-                    return Err(AppError::Validation("That's from another library. Drag it across to bring it in.".into()));
+                    return Err(AppError::Validation(
+                        "That's from another library. Drag it across to bring it in.".into(),
+                    ));
                 }
             }
             collection.edit_in(edit, group)?
@@ -806,12 +818,18 @@ fn library_id(lib: &Lib) -> Option<&str> {
 
 /// Tracks from one library to another, into a playlist there or just its
 /// collection. Into a stick they wait to be written; into a library they go now.
-pub fn move_tracks(app: &AppHandle, track_ids: &[String], to: Option<&str>, playlist: Option<&str>) -> AppResult<Moved> {
+pub fn move_tracks(
+    app: &AppHandle,
+    track_ids: &[String],
+    to: Option<&str>,
+    playlist: Option<&str>,
+) -> AppResult<Moved> {
     let from_id = one_library(None, track_ids.iter().map(String::as_str))?;
     if from_id == to {
         return Err(AppError::Validation("They're in that library already".into()));
     }
-    let own: Vec<String> = track_ids.iter().map(|id| untag(id).1.to_owned()).filter(|id| stick::master_of(id).is_none()).collect();
+    let own: Vec<String> =
+        track_ids.iter().map(|id| untag(id).1.to_owned()).filter(|id| stick::master_of(id).is_none()).collect();
     let from = lib(app, from_id)?;
     let target = lib(app, to)?;
     let playlist = playlist.map(|p| untag(p).1.to_owned());
@@ -921,7 +939,12 @@ impl Lists {
 /// made to hold what this one does, otherwise one is made. `under` is a
 /// folder of the other library to put them in. Onto a stick, the master's
 /// go as an export puts them, waiting to be written.
-pub fn move_playlists(app: &AppHandle, playlist_ids: &[String], to: Option<&str>, under: Option<&str>) -> AppResult<Moved> {
+pub fn move_playlists(
+    app: &AppHandle,
+    playlist_ids: &[String],
+    to: Option<&str>,
+    under: Option<&str>,
+) -> AppResult<Moved> {
     let from_id = one_library(None, playlist_ids.iter().map(String::as_str))?;
     if from_id == to {
         return Err(AppError::Validation("They're in that library already".into()));
@@ -1012,7 +1035,8 @@ pub fn import_all(app: &AppHandle, id: &str) -> AppResult<Moved> {
     }
     let items = incoming(app, &from, &all)?;
     let placements = crate::rekordbox::placements(&items, wanted);
-    let mut report = app.state::<Collection>().bring_in_with(&items, &placements, &master_home(app), &progress_to(app))?;
+    let mut report =
+        app.state::<Collection>().bring_in_with(&items, &placements, &master_home(app), &progress_to(app))?;
     retag(&Lib::Master, &mut report);
     after_bringing_in(app, &Lib::Master, &report);
     Ok(Moved { report, library: None, staged: false })
@@ -1054,7 +1078,13 @@ pub fn stage_update(app: &AppHandle, id: &str) -> AppResult<OtherInfo> {
     let db_id = master.library_db_id().unwrap_or(0);
     let ids: Vec<String> = rbl_export::Manifest::load(stick.root())
         .filter(|m| db_id != 0 && m.db_id == db_id)
-        .map(|m| m.playlists.iter().filter(|p| !p.folder && !p.device_only && p.library_id != 0).map(|p| p.library_id.to_string()).collect())
+        .map(|m| {
+            m.playlists
+                .iter()
+                .filter(|p| !p.folder && !p.device_only && p.library_id != 0)
+                .map(|p| p.library_id.to_string())
+                .collect()
+        })
         .unwrap_or_default();
     let known: HashSet<String> = master.playlists()?.into_iter().map(|p| p.id).collect();
     let ids: Vec<String> = ids.into_iter().filter(|id| known.contains(id)).collect();
@@ -1069,7 +1099,12 @@ pub fn stage_update(app: &AppHandle, id: &str) -> AppResult<OtherInfo> {
 
 /// Writes a stick's changes waiting, then ejects it if asked. Blocking, for
 /// as long as copying the collection's tracks onto it takes.
-pub fn apply(app: &AppHandle, id: &str, eject: bool, convert: Option<rbl_export::CompatibilityFormat>) -> AppResult<Applied> {
+pub fn apply(
+    app: &AppHandle,
+    id: &str,
+    eject: bool,
+    convert: Option<rbl_export::CompatibilityFormat>,
+) -> AppResult<Applied> {
     let others = app.state::<Others>();
     let other = others.get(id)?;
     let Source::Stick(stick) = &other.source else {
@@ -1094,7 +1129,9 @@ pub fn apply(app: &AppHandle, id: &str, eject: bool, convert: Option<rbl_export:
             Change::Export { lists: going } => {
                 // A folder stands for what's in it; its lists are given too, so only the top ones.
                 let ids: HashSet<&str> = going.iter().map(|l| l.id.as_str()).collect();
-                lists.extend(going.iter().filter(|l| l.parent.as_deref().is_none_or(|p| !ids.contains(p))).map(|l| l.id.clone()));
+                lists.extend(
+                    going.iter().filter(|l| l.parent.as_deref().is_none_or(|p| !ids.contains(p))).map(|l| l.id.clone()),
+                );
             }
             Change::Add { tracks, .. } => loose.extend(tracks.iter().filter_map(|t| match t {
                 TrackRef::Master { id } => Some(id.clone()),
@@ -1127,7 +1164,8 @@ pub fn apply(app: &AppHandle, id: &str, eject: bool, convert: Option<rbl_export:
         let formats = device::formats(&root);
         for (at, format) in formats.iter().enumerate() {
             usb::announce(app, &root, "database", at, formats.len());
-            let library = device::read(&root, *format).map_err(|e| AppError::Usb(format!("The stick couldn't be read: {e}")))?;
+            let library =
+                device::read(&root, *format).map_err(|e| AppError::Usb(format!("The stick couldn't be read: {e}")))?;
             let (done, problems) = apply_edits(&root, *format, &library, &edits, master_db);
             applied.edits += done;
             // Each database meets the same problems: said once.
@@ -1157,9 +1195,18 @@ pub fn apply(app: &AppHandle, id: &str, eject: bool, convert: Option<rbl_export:
 /// Makes the changes to a stick's playlists in one of its databases.
 /// `library` is that database as read before them: what they name is found
 /// in it. Returns how many were made, and what couldn't be.
-fn apply_edits(root: &Path, format: device::Format, library: &device::Library, edits: &[&Change], master_db: u64) -> (usize, Vec<String>) {
-    let by_path: HashMap<String, u32> =
-        library.tracks.iter().map(|t| (t.path.replace('\\', "/").trim_start_matches('/').to_lowercase(), t.id)).collect();
+fn apply_edits(
+    root: &Path,
+    format: device::Format,
+    library: &device::Library,
+    edits: &[&Change],
+    master_db: u64,
+) -> (usize, Vec<String>) {
+    let by_path: HashMap<String, u32> = library
+        .tracks
+        .iter()
+        .map(|t| (t.path.replace('\\', "/").trim_start_matches('/').to_lowercase(), t.id))
+        .collect();
     let by_master: HashMap<String, u32> = library
         .tracks
         .iter()
@@ -1175,7 +1222,9 @@ fn apply_edits(root: &Path, format: device::Format, library: &device::Library, e
     };
     let track = |t: &TrackRef| -> Option<u32> {
         match t {
-            TrackRef::OnStick { path } => by_path.get(&path.replace('\\', "/").trim_start_matches('/').to_lowercase()).copied(),
+            TrackRef::OnStick { path } => {
+                by_path.get(&path.replace('\\', "/").trim_start_matches('/').to_lowercase()).copied()
+            }
             TrackRef::Master { id } => by_master.get(id).copied(),
         }
     };
@@ -1274,7 +1323,12 @@ pub fn undo(app: &AppHandle, id: &str, redo: bool) -> AppResult<crate::rekordbox
         Source::Stick(stick) => {
             let what = (!redo && stick.unstage_last()).then_some("the last change waiting for the stick");
             save(app);
-            crate::rekordbox::UndoOutcome { status: stick.status()?, playlists: stick.playlists(), what, track_ids: Vec::new() }
+            crate::rekordbox::UndoOutcome {
+                status: stick.status()?,
+                playlists: stick.playlists(),
+                what,
+                track_ids: Vec::new(),
+            }
         }
     };
     tag_nodes(id, &mut outcome.playlists);
@@ -1345,14 +1399,25 @@ mod tests {
         assert!(!stick.waveform(&row.id).unwrap().is_empty());
 
         // Changed, and shown changed before it's written.
-        let made = stick.stage(Edit::CreatePlaylist { name: "Saturday".into(), parent_id: None, folder: false }).unwrap().unwrap();
-        stick.stage(Edit::AddTracks { playlist_id: made.clone(), track_ids: vec![row.id.clone(), stick::master_row_id(&loose_track)] }).unwrap();
+        let made = stick
+            .stage(Edit::CreatePlaylist { name: "Saturday".into(), parent_id: None, folder: false })
+            .unwrap()
+            .unwrap();
+        stick
+            .stage(Edit::AddTracks {
+                playlist_id: made.clone(),
+                track_ids: vec![row.id.clone(), stick::master_row_id(&loose_track)],
+            })
+            .unwrap();
         stick.stage(Edit::RenamePlaylist { id: on_stick.id.clone(), name: "Peak Time".into() }).unwrap();
         let shown: Vec<(String, bool)> = stick.playlists().into_iter().map(|n| (n.name, n.pending)).collect();
         assert_eq!(shown, [("Saturday".to_owned(), true), ("Peak Time".to_owned(), true)]);
         let saturday = stick.tracks(&query(ListSource::Playlist { id: made.clone() }), 0, 10, Some(&master)).unwrap();
         assert_eq!(saturday.rows.iter().map(|r| r.pending).collect::<Vec<_>>(), [false, true]);
-        assert!(stick.stage(Edit::SetRating { track_id: row.id.clone(), stars: 3 }).is_err(), "its tracks aren't changed here");
+        assert!(
+            stick.stage(Edit::SetRating { track_id: row.id.clone(), stars: 3 }).is_err(),
+            "its tracks aren't changed here"
+        );
 
         // Written: the collection's track first, then the changes, to both databases alike.
         export(&master, usb.path(), &[], std::slice::from_ref(&loose_track), true);

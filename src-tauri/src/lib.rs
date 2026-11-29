@@ -1,7 +1,7 @@
 mod analysis;
+mod autotag;
 mod commands;
 mod error;
-mod autotag;
 mod import;
 mod ingest;
 mod jobs;
@@ -231,11 +231,7 @@ fn init_logging(app: &AppHandle) {
     let log_dir = app.path().app_log_dir().ok();
     let file = log_dir.as_deref().and_then(|dir| open_log_file(dir).ok());
     let file_layer = file.map(|f| fmt::layer().with_ansi(false).with_writer(Mutex::new(f)));
-    tracing_subscriber::registry()
-        .with(filter)
-        .with(fmt::layer())
-        .with(file_layer)
-        .init();
+    tracing_subscriber::registry().with(filter).with(fmt::layer()).with(file_layer).init();
     if let Some(dir) = log_dir {
         info!("Logging to {}", dir.join("app.log").display());
     }

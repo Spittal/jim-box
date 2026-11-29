@@ -49,16 +49,18 @@ fn album_dir(path: &Path) -> PathBuf {
 /// "CD1", "Disc 2", "disk_03"…
 pub(super) fn is_disc_folder(name: &str) -> bool {
     let name = normalize(name).replace(' ', "");
-    ["cd", "disc", "disk"].iter().any(|prefix| {
-        name.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-    })
+    ["cd", "disc", "disk"]
+        .iter()
+        .any(|prefix| name.strip_prefix(prefix).is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())))
 }
 
 /// Matches a group of files to a release. `None` when no release fits well.
 pub async fn identify(app: &AppHandle, items: &[LibraryItem], root: &Path) -> AppResult<Option<AlbumCandidate>> {
     let files: Vec<FileTrack> = items
         .iter()
-        .map(|item| FileTrack::from_file(&item.tags, item.path.strip_prefix(root).unwrap_or(&item.path), item.duration_secs))
+        .map(|item| {
+            FileTrack::from_file(&item.tags, item.path.strip_prefix(root).unwrap_or(&item.path), item.duration_secs)
+        })
         .collect();
     let dir = album_dir(&items[0].path);
     let folder_name = dir.file_name().map(|n| n.to_string_lossy().into_owned());

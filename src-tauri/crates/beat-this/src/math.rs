@@ -47,7 +47,22 @@ unsafe fn gemm(m: usize, k: usize, n: usize, a: *const f32, b: *const f32, b_tra
     const NO_TRANSPOSE: i32 = 111;
     const TRANSPOSE: i32 = 112;
     let (trans_b, ldb) = if b_transposed { (TRANSPOSE, k) } else { (NO_TRANSPOSE, n) };
-    cblas_sgemm(ROW_MAJOR, NO_TRANSPOSE, trans_b, m as i32, n as i32, k as i32, 1.0, a, k as i32, b, ldb as i32, 0.0, c, n as i32);
+    cblas_sgemm(
+        ROW_MAJOR,
+        NO_TRANSPOSE,
+        trans_b,
+        m as i32,
+        n as i32,
+        k as i32,
+        1.0,
+        a,
+        k as i32,
+        b,
+        ldb as i32,
+        0.0,
+        c,
+        n as i32,
+    );
 }
 
 #[cfg(not(all(target_os = "macos", not(feature = "portable"))))]
@@ -135,7 +150,8 @@ mod tests {
             sum * 2.0 / std::f64::consts::PI.sqrt()
         };
         let mut values: Vec<f32> = (-60..=60).map(|i| i as f32 / 10.0).collect();
-        let expected: Vec<f64> = values.iter().map(|&x| 0.5 * f64::from(x) * (1.0 + erf(f64::from(x) / 2f64.sqrt()))).collect();
+        let expected: Vec<f64> =
+            values.iter().map(|&x| 0.5 * f64::from(x) * (1.0 + erf(f64::from(x) / 2f64.sqrt()))).collect();
         gelu(&mut values);
         for (got, want) in values.iter().zip(expected) {
             assert!((f64::from(*got) - want).abs() < 2e-6, "{got} vs {want}");

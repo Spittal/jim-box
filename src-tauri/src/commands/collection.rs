@@ -1,18 +1,18 @@
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use serde::Serialize;
 use tauri::ipc::{Channel, Response};
 use tauri::{AppHandle, Manager};
 
 use crate::analysis::{self, AnalysisProgress, AnalysisQueue};
 use crate::error::{AppError, AppResult};
 use crate::ingest::{self, ArrivalQueue, Waiting};
-use crate::{library, others};
-use crate::state::SettingsState;
-use crate::rekordbox::{GridHint, 
-    Audio, Collection, CollectionStatus, Edit, EditOutcome, ImportReport, PlaylistNode, Preparation, Preview, TrackPage,
-    TrackQuery, UndoOutcome,
+use crate::rekordbox::{
+    Audio, Collection, CollectionStatus, Edit, EditOutcome, GridHint, ImportReport, PlaylistNode, Preparation, Preview,
+    TrackPage, TrackQuery, UndoOutcome,
 };
+use crate::state::SettingsState;
+use crate::{library, others};
 
 /// The collection as last read, and the files waiting to join it.
 #[derive(Debug, Clone, Serialize)]
@@ -108,7 +108,12 @@ pub async fn find_in_collection(app: AppHandle, tracks: Vec<TrackName>) -> AppRe
 /// Makes one change to rekordbox's library. Refused while rekordbox is open.
 /// Changes made in a row under the same `group` are undone as one.
 #[tauri::command]
-pub async fn edit_collection(app: AppHandle, edit: Edit, group: Option<String>, library: Option<String>) -> AppResult<EditOutcome> {
+pub async fn edit_collection(
+    app: AppHandle,
+    edit: Edit,
+    group: Option<String>,
+    library: Option<String>,
+) -> AppResult<EditOutcome> {
     library::blocking(move || match library {
         None => app.state::<Collection>().edit_in(edit, group),
         Some(other) => others::edit(&app, &other, edit, group),
@@ -125,7 +130,11 @@ pub async fn undo_collection(app: AppHandle, redo: bool, library: Option<String>
             return others::undo(&app, &other, redo);
         }
         let collection = app.state::<Collection>();
-        if redo { collection.redo() } else { collection.undo() }
+        if redo {
+            collection.redo()
+        } else {
+            collection.undo()
+        }
     })
     .await
 }
@@ -238,12 +247,7 @@ pub struct AudioStream(AtomicU64);
 /// has them. `stream` is the caller's name for it; a later one replaces it.
 /// A file that couldn't be read to its end is an error, after what could be.
 #[tauri::command]
-pub async fn track_audio(
-    app: AppHandle,
-    track_id: String,
-    stream: u64,
-    on_audio: Channel<Response>,
-) -> AppResult<()> {
+pub async fn track_audio(app: AppHandle, track_id: String, stream: u64, on_audio: Channel<Response>) -> AppResult<()> {
     app.state::<AudioStream>().0.store(stream, Ordering::SeqCst);
     library::blocking(move || {
         let current = || app.state::<AudioStream>().0.load(Ordering::SeqCst) == stream;

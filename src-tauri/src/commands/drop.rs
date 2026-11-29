@@ -48,9 +48,7 @@ pub fn dropped_paths() -> Vec<PathBuf> {
 #[cfg(windows)]
 pub fn watch(window: &tauri::WebviewWindow) {
     use tauri::{Emitter, Manager};
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        ICoreWebView2File, ICoreWebView2WebMessageReceivedEventArgs2,
-    };
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2File, ICoreWebView2WebMessageReceivedEventArgs2};
     use webview2_com::{take_pwstr, WebMessageReceivedEventHandler};
     use windows_core::{Interface, PWSTR};
 
@@ -60,8 +58,7 @@ pub fn watch(window: &tauri::WebviewWindow) {
             return;
         };
         let handler = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
-            let Some(args) = args.and_then(|args| args.cast::<ICoreWebView2WebMessageReceivedEventArgs2>().ok())
-            else {
+            let Some(args) = args.and_then(|args| args.cast::<ICoreWebView2WebMessageReceivedEventArgs2>().ok()) else {
                 return Ok(());
             };
             // Absent on every message but a drop's.

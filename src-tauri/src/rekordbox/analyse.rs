@@ -115,7 +115,11 @@ fn compute(path: &Path, follow: grid::Follow, hint: &grid::Hint) -> AppResult<Co
         beats: given
             .beats
             .iter()
-            .map(|&(time_ms, number, tempo_x100)| rbl_anlz::Beat { beat_number: u16::from(number), tempo_x100, time_ms })
+            .map(|&(time_ms, number, tempo_x100)| rbl_anlz::Beat {
+                beat_number: u16::from(number),
+                tempo_x100,
+                time_ms,
+            })
             .collect(),
         waves: rbl_anlz::RekordboxWaves {
             pwav: w.pwav,
@@ -141,9 +145,7 @@ impl Collection {
         let Ok(loaded) = self.loaded_or_read() else { return Vec::new() };
         track_ids
             .iter()
-            .filter(|id| {
-                loaded.index.row_of(id).is_some_and(|row| !is_analysed(loaded.index.analysed[row as usize]))
-            })
+            .filter(|id| loaded.index.row_of(id).is_some_and(|row| !is_analysed(loaded.index.analysed[row as usize])))
             .cloned()
             .collect()
     }
@@ -220,8 +222,7 @@ fn save(
 ) -> AppResult<()> {
     let row = index
         .row_of(track_id)
-        .ok_or_else(|| AppError::Rekordbox("That track is no longer in the collection".into()))?
-        as usize;
+        .ok_or_else(|| AppError::Rekordbox("That track is no longer in the collection".into()))? as usize;
     let locked = super::prepare::is_locked(writer.library(), track_id)?;
     if locked {
         return Err(AppError::Rekordbox("Its analysis is locked in rekordbox".into()));
@@ -290,12 +291,7 @@ fn register(
     writer
         .set_analysis(
             track_id,
-            &AnalysisWrite {
-                bpm_x100: computed.bpm_x100,
-                key,
-                analysis_path,
-                length_sec: Some(computed.length_secs),
-            },
+            &AnalysisWrite { bpm_x100: computed.bpm_x100, key, analysis_path, length_sec: Some(computed.length_secs) },
         )
         .map_err(rekordbox_err)?;
     Ok(())
@@ -356,11 +352,8 @@ pub(crate) mod tests {
         let mut data = Vec::with_capacity(frames as usize * 4);
         for n in 0..frames {
             let since_beat = f64::from(n) % beat;
-            let click = if since_beat < 400.0 {
-                (1.0 - since_beat / 400.0) * (since_beat * 0.35).sin() * 0.9
-            } else {
-                0.0
-            };
+            let click =
+                if since_beat < 400.0 { (1.0 - since_beat / 400.0) * (since_beat * 0.35).sin() * 0.9 } else { 0.0 };
             let tone = (f64::from(n) * 220.0 * std::f64::consts::TAU / f64::from(RATE)).sin() * 0.05;
             let sample = ((click + tone).clamp(-1.0, 1.0) * f64::from(i16::MAX)) as i16;
             data.extend_from_slice(&sample.to_le_bytes());
@@ -463,14 +456,21 @@ pub(crate) mod tests {
         assert!(row(&collection, &id).grid.is_some_and(|grid| grid.report.is_some() && !grid.reviewed));
 
         // As if the signal detector had counted every other beat.
-        let halved: Vec<(u32, u8, u16)> = chosen.iter().step_by(2).enumerate().map(|(i, b)| (b.0, (i % 4 + 1) as u8, b.2 / 2)).collect();
+        let halved: Vec<(u32, u8, u16)> =
+            chosen.iter().step_by(2).enumerate().map(|(i, b)| (b.0, (i % 4 + 1) as u8, b.2 / 2)).collect();
         let report = row(&collection, &id).grid.unwrap().report.unwrap();
-        let beats = chosen.iter().map(|&(time_ms, number, tempo_x100)| grid::Beat { number: u16::from(number), tempo_x100, time_ms }).collect();
+        let beats = chosen
+            .iter()
+            .map(|&(time_ms, number, tempo_x100)| grid::Beat { number: u16::from(number), tempo_x100, time_ms })
+            .collect();
         let other = grid::Grid { bpm: 60.0, dynamic: false, beats: halved.clone() };
         let decided = grid::Decided { beats, bpm: 120.0, report, others: vec![(GridSource::Signal, other)] };
         collection.grids.analysed(&id, &decided, GridSource::Chosen, grid::Hint::default());
         let state = row(&collection, &id).grid.unwrap();
-        assert_eq!(state.choices.iter().map(|c| (c.source, c.bpm)).collect::<Vec<_>>(), [(GridSource::Chosen, 120.0), (GridSource::Signal, 60.0)]);
+        assert_eq!(
+            state.choices.iter().map(|c| (c.source, c.bpm)).collect::<Vec<_>>(),
+            [(GridSource::Chosen, 120.0), (GridSource::Signal, 60.0)]
+        );
 
         let using = |source| collection.edit(Edit::UseGrid { track_id: id.clone(), source });
         using(GridSource::Signal).unwrap();
@@ -489,7 +489,9 @@ pub(crate) mod tests {
         assert!(using(GridSource::Model).is_err(), "the model's grid wasn't kept");
 
         // A change by hand isn't a review.
-        collection.edit(Edit::Grid { track_id: id.clone(), change: GridChange::Nudge { ms: 4 }, from_ms: None }).unwrap();
+        collection
+            .edit(Edit::Grid { track_id: id.clone(), change: GridChange::Nudge { ms: 4 }, from_ms: None })
+            .unwrap();
         let state = row(&collection, &id).grid.unwrap();
         assert!(!state.reviewed && state.using == GridSource::Hand);
 

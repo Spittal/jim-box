@@ -123,7 +123,10 @@ impl MusicBrainz {
     /// A recording and every release it appears on.
     pub async fn recording(&self, id: &str) -> AppResult<Option<Recording>> {
         let recording = self
-            .get::<RecordingDto>(&format!("/recording/{id}"), &[("inc", "releases release-groups media artist-credits isrcs")])
+            .get::<RecordingDto>(
+                &format!("/recording/{id}"),
+                &[("inc", "releases release-groups media artist-credits isrcs")],
+            )
             .await;
         Ok(not_found_as_none(recording)?.map(into_recording))
     }
@@ -223,13 +226,7 @@ impl MusicBrainz {
         let mut attempt = 0;
         loop {
             self.throttle().await;
-            let res = self
-                .http
-                .get(format!("{API}{path}"))
-                .query(&[("fmt", "json")])
-                .query(query)
-                .send()
-                .await?;
+            let res = self.http.get(format!("{API}{path}")).query(&[("fmt", "json")]).query(query).send().await?;
             if res.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE && attempt < BUSY_RETRIES {
                 attempt += 1;
                 tokio::time::sleep(BUSY_BACKOFF * attempt).await;
@@ -464,11 +461,8 @@ fn rank_genres(found: GenreLookup) -> Vec<String> {
         }
     }
     let artists = found.artist_credit.into_iter().map(|c| c.artist);
-    let levels = [
-        found.genres,
-        groups.into_iter().flat_map(|g| g.genres).collect(),
-        artists.flat_map(|a| a.genres).collect(),
-    ];
+    let levels =
+        [found.genres, groups.into_iter().flat_map(|g| g.genres).collect(), artists.flat_map(|a| a.genres).collect()];
 
     let mut names: Vec<String> = Vec::new();
     for level in levels {
@@ -593,7 +587,8 @@ fn lucene_phrase(value: &str) -> String {
 
 /// A value's words for a loose search, without Lucene syntax characters.
 fn lucene_words(value: &str) -> String {
-    const SPECIAL: &[char] = &['+', '-', '&', '|', '!', '(', ')', '{', '}', '[', ']', '^', '"', '~', '*', '?', ':', '\\', '/'];
+    const SPECIAL: &[char] =
+        &['+', '-', '&', '|', '!', '(', ')', '{', '}', '[', ']', '^', '"', '~', '*', '?', ':', '\\', '/'];
     value.replace(SPECIAL, " ").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
@@ -612,8 +607,16 @@ mod tests {
     #[test]
     fn joins_artist_credits() {
         let credit = vec![
-            ArtistCredit { name: "Daft Punk".into(), joinphrase: " feat. ".into(), artist: ArtistRef { id: "a".into() } },
-            ArtistCredit { name: "Pharrell Williams".into(), joinphrase: "".into(), artist: ArtistRef { id: "b".into() } },
+            ArtistCredit {
+                name: "Daft Punk".into(),
+                joinphrase: " feat. ".into(),
+                artist: ArtistRef { id: "a".into() },
+            },
+            ArtistCredit {
+                name: "Pharrell Williams".into(),
+                joinphrase: "".into(),
+                artist: ArtistRef { id: "b".into() },
+            },
         ];
         assert_eq!(credit_name(&credit), "Daft Punk feat. Pharrell Williams");
     }

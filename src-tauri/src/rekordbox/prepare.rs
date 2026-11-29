@@ -5,8 +5,8 @@
 //! analysis files, with its tempo mirrored on the track's row.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use rbl_anlz::grid::{apply_with_duration, tempo_x100, validate, Edit as AnlzEdit};
 use rbl_db::write::Writer;
@@ -205,25 +205,41 @@ fn shrink(kind: u8, data: &[u8], width: usize) -> Vec<u8> {
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum GridChange {
     /// Slides the grid by milliseconds.
-    Nudge { ms: i32 },
+    Nudge {
+        ms: i32,
+    },
     /// Slides the grid so its nearest beat is at `time_ms`.
-    Align { time_ms: u32 },
+    Align {
+        time_ms: u32,
+    },
     /// Slides the grid so its nearest beat is at `time_ms`, and makes that
     /// beat the first of a bar.
-    Downbeat { time_ms: u32 },
+    Downbeat {
+        time_ms: u32,
+    },
     Double,
     Halve,
     /// Respaces the grid at a tempo, holding its first beat.
-    Tempo { bpm: f64 },
+    Tempo {
+        bpm: f64,
+    },
     /// Widens or narrows the spacing of the beats, by moving the beat
     /// nearest `time_ms` this many milliseconds while the first one stays.
-    Stretch { by_ms: i32, time_ms: u32 },
+    Stretch {
+        by_ms: i32,
+        time_ms: u32,
+    },
     /// A tapped tempo: respaces the grid at it, with a bar starting at
     /// `anchor_ms`, where the first tap was.
-    Tap { bpm: f64, anchor_ms: u32 },
+    Tap {
+        bpm: f64,
+        anchor_ms: u32,
+    },
     /// Puts back a grid as it was read, for undo: (milliseconds, place in
     /// the bar, tempo in hundredths of a BPM) for each beat.
-    Restore { beats: Vec<(u32, u8, u16)> },
+    Restore {
+        beats: Vec<(u32, u8, u16)>,
+    },
 }
 
 pub(super) fn slot_of(kind: i64) -> Option<u8> {
@@ -568,7 +584,9 @@ pub(super) fn grid_beats(writer: &Writer, index: &rbl_index::Library, track_id: 
     }
     let [dat, ..] = analysis_files(&writer.library().location().share_root, relative);
     let beats = rbl_anlz::Anlz::read(&dat).ok()?.beat_grid()?;
-    Some(beats.iter().map(|beat| (beat.time_ms, u8::try_from(beat.beat_number).unwrap_or(0), beat.tempo_x100)).collect())
+    Some(
+        beats.iter().map(|beat| (beat.time_ms, u8::try_from(beat.beat_number).unwrap_or(0), beat.tempo_x100)).collect(),
+    )
 }
 
 /// Changes a track's beat grid in its analysis files, and its tempo on its
@@ -583,8 +601,7 @@ pub(super) fn change_grid(
 ) -> AppResult<()> {
     let row = index
         .row_of(track_id)
-        .ok_or_else(|| AppError::Rekordbox("That track is no longer in the collection".into()))?
-        as usize;
+        .ok_or_else(|| AppError::Rekordbox("That track is no longer in the collection".into()))? as usize;
     if is_locked(writer.library(), track_id)? {
         return Err(AppError::Rekordbox("Its analysis is locked in rekordbox".into()));
     }
@@ -594,9 +611,10 @@ pub(super) fn change_grid(
     }
     let [dat, ext, _] = analysis_files(&writer.library().location().share_root, relative);
     let parsed = rbl_anlz::Anlz::read(&dat).map_err(rekordbox_err)?;
-    let beats = parsed.beat_grid().filter(|beats| !beats.is_empty()).ok_or_else(|| {
-        AppError::Validation("Analyse the track first: it has no beat grid".into())
-    })?;
+    let beats = parsed
+        .beat_grid()
+        .filter(|beats| !beats.is_empty())
+        .ok_or_else(|| AppError::Validation("Analyse the track first: it has no beat grid".into()))?;
 
     let next = match change {
         GridChange::Restore { beats: restored } => {
@@ -694,9 +712,7 @@ mod tests {
     }
 
     fn add(collection: &Collection, id: &str, slot: Option<u8>, position_ms: u32, end_ms: Option<u32>) {
-        collection
-            .edit(Edit::AddCue { track_id: id.to_owned(), slot, position_ms, end_ms })
-            .unwrap();
+        collection.edit(Edit::AddCue { track_id: id.to_owned(), slot, position_ms, end_ms }).unwrap();
     }
 
     #[test]
@@ -815,8 +831,7 @@ mod tests {
     fn the_grid_is_nudged_respaced_and_given_a_downbeat() {
         let (_dir, collection, id) = prepared();
         let grid = |collection: &Collection| collection.preparation(&id).unwrap();
-        let change =
-            |change| collection.edit(Edit::Grid { track_id: id.clone(), change, from_ms: None }).unwrap();
+        let change = |change| collection.edit(Edit::Grid { track_id: id.clone(), change, from_ms: None }).unwrap();
         let before = grid(&collection);
         assert!((before.bpm.unwrap() - 120.0).abs() < 0.5);
         assert!(!before.locked);
@@ -847,7 +862,9 @@ mod tests {
             .unwrap();
         assert_eq!(page.rows.iter().find(|r| r.id == id).unwrap().bpm, Some(125.0));
 
-        assert!(collection.edit(Edit::Grid { track_id: id.clone(), change: GridChange::Tempo { bpm: 5.0 }, from_ms: None }).is_err());
+        assert!(collection
+            .edit(Edit::Grid { track_id: id.clone(), change: GridChange::Tempo { bpm: 5.0 }, from_ms: None })
+            .is_err());
 
         // Undo: a grid goes back exactly as it was read.
         change(GridChange::Restore { beats: before.beats.clone() });
@@ -1030,7 +1047,10 @@ mod tests {
                 assert!(last <= prepared.duration_ms + 2_000, "{}: grid past the end", track.title);
             }
         }
-        println!("{} tracks: {with_cues} with cues, {with_waves} with a waveform ({colour} with three bands)", page.rows.len());
+        println!(
+            "{} tracks: {with_cues} with cues, {with_waves} with a waveform ({colour} with three bands)",
+            page.rows.len()
+        );
 
         // A screenful of the track list's previews, as scrolling asks for them.
         let screenful: Vec<String> = page.rows.iter().take(60).map(|track| track.id.clone()).collect();
@@ -1052,20 +1072,36 @@ mod tests {
         let track = page
             .rows
             .iter()
-            .find(|t| collection.preparation(&t.id).is_ok_and(|p| p.beats.len() > 64 && !p.locked && !p.cues.is_empty()))
+            .find(|t| {
+                collection.preparation(&t.id).is_ok_and(|p| p.beats.len() > 64 && !p.locked && !p.cues.is_empty())
+            })
             .expect("an analysed track with cues");
         let before = collection.preparation(&track.id).unwrap();
         let started = std::time::Instant::now();
-        collection.edit(Edit::Grid { track_id: track.id.clone(), change: GridChange::Nudge { ms: 5 }, from_ms: None }).unwrap();
+        collection
+            .edit(Edit::Grid { track_id: track.id.clone(), change: GridChange::Nudge { ms: 5 }, from_ms: None })
+            .unwrap();
         println!("a grid edit took {:.2}s", started.elapsed().as_secs_f64());
         collection
-            .edit(Edit::AddCue { track_id: track.id.clone(), slot: None, position_ms: before.beats[32].0 + 5, end_ms: None })
+            .edit(Edit::AddCue {
+                track_id: track.id.clone(),
+                slot: None,
+                position_ms: before.beats[32].0 + 5,
+                end_ms: None,
+            })
             .unwrap();
         let after = collection.preparation(&track.id).unwrap();
         assert_eq!(after.beats.len(), before.beats.len());
         assert_eq!(after.beats[10].0, before.beats[10].0 + 5);
         assert_eq!(after.cues.len(), before.cues.len() + 1);
-        println!("{}: {} beats at {:?} BPM, {} cues -> {}", track.title, after.beats.len(), after.bpm, before.cues.len(), after.cues.len());
+        println!(
+            "{}: {} beats at {:?} BPM, {} cues -> {}",
+            track.title,
+            after.beats.len(),
+            after.bpm,
+            before.cues.len(),
+            after.cues.len()
+        );
 
         let started = std::time::Instant::now();
         let (mut bytes, mut first) = (0, None);

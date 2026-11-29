@@ -88,8 +88,11 @@ pub fn devices(app: &AppHandle) -> Vec<Device> {
     rbl_devices::list()
         .into_iter()
         .map(|device| {
-            let holds = rbl_devices::inspect(&device.mount_point)
-                .map(|found| Holds { tracks: found.tracks, playlists: found.playlists, ours: found.ours });
+            let holds = rbl_devices::inspect(&device.mount_point).map(|found| Holds {
+                tracks: found.tracks,
+                playlists: found.playlists,
+                ours: found.ours,
+            });
             let playlist_ids = rbl_export::Manifest::load(&device.mount_point)
                 .filter(|manifest| db_id != 0 && manifest.db_id == db_id)
                 .map(|manifest| {
@@ -149,7 +152,13 @@ fn options<'a>(
     root: Option<ExportRoot>,
     cache: &'a PreparationCache,
 ) -> ExportOptions<'a> {
-    ExportOptions { sync: Some(&selection.sync), compatibility: convert, root, cache: Some(cache), ..Default::default() }
+    ExportOptions {
+        sync: Some(&selection.sync),
+        compatibility: convert,
+        root,
+        cache: Some(cache),
+        ..Default::default()
+    }
 }
 
 fn usb_err(e: &ExportError) -> AppError {

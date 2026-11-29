@@ -132,7 +132,10 @@ mod tests {
         assert_eq!(response.upload_speed, 250_000);
         let file = &response.files[0];
         assert_eq!(file.filename, r"@@abc\Music\x.flac");
-        assert_eq!((file.length, file.sample_rate, file.bit_depth, file.bit_rate), (Some(180), Some(44_100), Some(16), None));
+        assert_eq!(
+            (file.length, file.sample_rate, file.bit_depth, file.bit_rate),
+            (Some(180), Some(44_100), Some(16), None)
+        );
     }
 
     #[test]

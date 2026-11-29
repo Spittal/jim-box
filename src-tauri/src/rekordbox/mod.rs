@@ -88,10 +88,14 @@ pub struct PlaylistNode {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Source {
     Collection,
-    Playlist { id: String },
+    Playlist {
+        id: String,
+    },
     /// Several playlists or folders as one list: each one's tracks after the
     /// last's, a track in more than one listed once.
-    Playlists { ids: Vec<String> },
+    Playlists {
+        ids: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -398,9 +402,8 @@ impl Collection {
         let db = rbl_db::Library::open(location.clone(), OpenMode::ReadOnly).map_err(rekordbox_err)?;
         let (index, _) = rbl_index::load(&db).map_err(rekordbox_err)?;
         drop(db);
-        let by_path = (0..index.len())
-            .map(|row| (local_path(index.folder_path.get(row)), index.ids[row].to_string()))
-            .collect();
+        let by_path =
+            (0..index.len()).map(|row| (local_path(index.folder_path.get(row)), index.ids[row].to_string())).collect();
         let mut memberships = vec![Vec::new(); index.len()];
         {
             let playlists = index.playlists();
@@ -609,7 +612,11 @@ impl Collection {
             }
         }
         let mut numbers: Option<Vec<u32>> = None;
-        if query.reviewed.is_some() || query.playlisted.is_some() || !query.genres.is_empty() || !query.ratings.is_empty() {
+        if query.reviewed.is_some()
+            || query.playlisted.is_some()
+            || !query.genres.is_empty()
+            || !query.ratings.is_empty()
+        {
             let index = &loaded.index;
             let genres: HashSet<&str> = query.genres.iter().map(|genre| genre.trim()).collect();
             let keep: Vec<bool> = view
@@ -620,8 +627,10 @@ impl Collection {
                         && (query.ratings.is_empty() || query.ratings.contains(&index.rating[row as usize].min(5)))
                         && query.playlisted.is_none_or(|wanted| loaded.in_a_playlist(row as usize) == wanted)
                         && query.reviewed.is_none_or(|wanted| {
-                            let reviewed =
-                                self.grids.get(&index.ids[row as usize].to_string()).is_some_and(|state| state.reviewed);
+                            let reviewed = self
+                                .grids
+                                .get(&index.ids[row as usize].to_string())
+                                .is_some_and(|state| state.reviewed);
                             reviewed == wanted
                         })
                 })
@@ -650,7 +659,11 @@ impl Collection {
             order.sort_by(|(a, _), (b, _)| {
                 let (a, b) = (&keys[a], &keys[b]);
                 // In none is an empty key: lowest, as for any other column.
-                if query.descending { b.cmp(a) } else { a.cmp(b) }
+                if query.descending {
+                    b.cmp(a)
+                } else {
+                    a.cmp(b)
+                }
             });
         }
         if by_confidence {
@@ -813,7 +826,17 @@ pub(crate) mod tests {
     use rbl_db::fixture::Shape;
 
     pub(crate) fn query(source: Source, sort: Sort) -> TrackQuery {
-        TrackQuery { source, sort, descending: false, query: String::new(), reviewed: None, genres: Vec::new(), ratings: Vec::new(), playlisted: None, library: None }
+        TrackQuery {
+            source,
+            sort,
+            descending: false,
+            query: String::new(),
+            reviewed: None,
+            genres: Vec::new(),
+            ratings: Vec::new(),
+            playlisted: None,
+            library: None,
+        }
     }
 
     /// A fixture library with rekordbox's real schema, in a temp folder.
@@ -952,7 +975,10 @@ pub(crate) mod tests {
         let ids = lists.iter().map(|n| n.id.clone()).collect::<Vec<_>>();
         let both = collection.tracks(&query(Source::Playlists { ids: ids.clone() }, Sort::TrackNo), 0, 1000).unwrap();
         assert_eq!(both.rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>(), expected);
-        assert_eq!(both.rows.iter().map(|r| r.position).collect::<Vec<_>>(), (1..=expected.len() as u32).collect::<Vec<_>>());
+        assert_eq!(
+            both.rows.iter().map(|r| r.position).collect::<Vec<_>>(),
+            (1..=expected.len() as u32).collect::<Vec<_>>()
+        );
 
         let by_title = collection.tracks(&query(Source::Playlists { ids }, Sort::Title), 0, 1000).unwrap();
         assert_eq!(by_title.total, expected.len());
@@ -965,7 +991,10 @@ pub(crate) mod tests {
     fn a_filtered_playlist_keeps_its_track_numbers() {
         let (_dir, collection) = fixture();
         let nodes = collection.playlists().unwrap();
-        let node = nodes.iter().find(|n| n.kind == PlaylistKind::Playlist && n.count.unwrap_or(0) > 1).expect("a playlist with tracks");
+        let node = nodes
+            .iter()
+            .find(|n| n.kind == PlaylistKind::Playlist && n.count.unwrap_or(0) > 1)
+            .expect("a playlist with tracks");
         let mut q = query(Source::Playlist { id: node.id.clone() }, Sort::TrackNo);
         let all = collection.tracks(&q, 0, 1000).unwrap().rows;
         let last = all.last().unwrap();
@@ -980,7 +1009,10 @@ pub(crate) mod tests {
     fn tracks_name_their_playlists_and_sort_by_them() {
         let (_dir, collection) = fixture();
         let nodes = collection.playlists().unwrap();
-        let node = nodes.iter().find(|n| n.kind == PlaylistKind::Playlist && n.count.unwrap_or(0) > 0).expect("a playlist with tracks");
+        let node = nodes
+            .iter()
+            .find(|n| n.kind == PlaylistKind::Playlist && n.count.unwrap_or(0) > 0)
+            .expect("a playlist with tracks");
         let q = query(Source::Playlist { id: node.id.clone() }, Sort::TrackNo);
         for row in collection.tracks(&q, 0, 1000).unwrap().rows {
             assert!(row.playlists.contains(&node.name), "{} names {}", row.title, node.name);
@@ -998,8 +1030,13 @@ pub(crate) mod tests {
         // ...and last coming down.
         let mut down = query(Source::Collection, Sort::Playlists);
         down.descending = true;
-        let down: Vec<String> =
-            collection.tracks(&down, 0, 1000).unwrap().rows.iter().map(|r| r.playlists.join(", ").to_lowercase()).collect();
+        let down: Vec<String> = collection
+            .tracks(&down, 0, 1000)
+            .unwrap()
+            .rows
+            .iter()
+            .map(|r| r.playlists.join(", ").to_lowercase())
+            .collect();
         assert!(down.windows(2).all(|pair| pair[0] >= pair[1]));
         assert!(down[down.len() - none..].iter().all(String::is_empty));
 
@@ -1054,9 +1091,8 @@ pub(crate) mod tests {
         let copy = dir.path().join("master.db");
         std::fs::copy(&installed.master_db, &copy).unwrap();
         let collection = Collection::new(dir.path().join("backups"));
-        let status = collection
-            .load_from(LibraryLocation { master_db: copy, is_real_install: false, ..installed })
-            .unwrap();
+        let status =
+            collection.load_from(LibraryLocation { master_db: copy, is_real_install: false, ..installed }).unwrap();
         println!("{} tracks, {} playlists", status.tracks, status.playlists);
 
         let page = collection.tracks(&query(Source::Collection, Sort::Title), 0, 5).unwrap();

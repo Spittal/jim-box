@@ -113,9 +113,7 @@ pub async fn enqueue_with(app: &AppHandle, track_ids: Vec<String>, again: bool, 
         track_ids.into_iter().filter(|id| !reviewed.contains(id)).collect()
     } else {
         let reader = app.clone();
-        library::blocking(move || Ok(reader.state::<Collection>().unanalysed(&track_ids)))
-            .await
-            .unwrap_or_default()
+        library::blocking(move || Ok(reader.state::<Collection>().unanalysed(&track_ids))).await.unwrap_or_default()
     };
     queue(app, track_ids, hint).await
 }

@@ -140,7 +140,12 @@ pub async fn flush(app: &AppHandle) {
                 match outcome {
                     Err(e) if arrival.path.is_file() => {
                         warn!("Couldn't add {} to the collection: {e}", arrival.path.display());
-                        *queue.attempts.lock().expect("arrivals lock poisoned").entry(arrival.path.clone()).or_default() += 1;
+                        *queue
+                            .attempts
+                            .lock()
+                            .expect("arrivals lock poisoned")
+                            .entry(arrival.path.clone())
+                            .or_default() += 1;
                         error.get_or_insert(e);
                     }
                     Err(e) => {
@@ -176,10 +181,8 @@ async fn analyse_arrivals(app: &AppHandle, batch: &[Arrival], outcomes: &[Result
     let (mut new, mut replaced) = (Vec::new(), Vec::new());
     for (arrival, outcome) in batch.iter().zip(outcomes) {
         let Ok(id) = outcome else { continue };
-        let reformatted = arrival
-            .replaces
-            .as_deref()
-            .is_some_and(|old| library::extension(old) != library::extension(&arrival.path));
+        let reformatted =
+            arrival.replaces.as_deref().is_some_and(|old| library::extension(old) != library::extension(&arrival.path));
         if reformatted { &mut replaced } else { &mut new }.push(id.clone());
     }
     analysis::enqueue(app, new, false).await;

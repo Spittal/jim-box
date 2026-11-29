@@ -102,7 +102,11 @@ fn strip_track_number(name: &str) -> &str {
         return name;
     }
     let rest = digits.trim_start_matches(['.', ' ', '-', '_']);
-    if rest.len() < digits.len() { rest } else { name }
+    if rest.len() < digits.len() {
+        rest
+    } else {
+        name
+    }
 }
 
 #[cfg(test)]
@@ -111,11 +115,8 @@ mod tests {
 
     #[test]
     fn hint_prefers_tags() {
-        let tags = ExistingTags {
-            title: Some("Alright".into()),
-            artist: Some("Kendrick Lamar".into()),
-            ..Default::default()
-        };
+        let tags =
+            ExistingTags { title: Some("Alright".into()), artist: Some("Kendrick Lamar".into()), ..Default::default() };
         let hint = hint_from_file(&tags, Path::new("x/y/01 whatever.mp3"), Some(219)).unwrap();
         assert_eq!(hint.title, "Alright");
         assert_eq!(hint.artist, "Kendrick Lamar");
@@ -124,12 +125,9 @@ mod tests {
 
     #[test]
     fn hint_falls_back_to_folder_layout() {
-        let hint = hint_from_file(
-            &ExistingTags::default(),
-            Path::new("Radiohead/In Rainbows/04 Weird Fishes.flac"),
-            None,
-        )
-        .unwrap();
+        let hint =
+            hint_from_file(&ExistingTags::default(), Path::new("Radiohead/In Rainbows/04 Weird Fishes.flac"), None)
+                .unwrap();
         assert_eq!(
             (hint.artist.as_str(), hint.album.as_str(), hint.title.as_str()),
             ("Radiohead", "In Rainbows", "Weird Fishes")
