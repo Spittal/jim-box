@@ -2,7 +2,6 @@ import { acceptHMRUpdate, defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import type { Job } from '@/types/job';
-import type { TrackMetadata } from '@/types/track';
 import type {
   ConsolidatePlan,
   LibraryItem,
@@ -43,8 +42,6 @@ export const useLibraryStore = defineStore('library', () => {
   const apply = (ids: string[]) => invoke('apply_library_matches', { ids });
   /** Picks which catalogue entry a track is, or with `null`, none of them: it keeps its own tags. */
   const chooseMatch = (id: string, index: number | null) => invoke('choose_library_match', { id, index });
-  /** Sets the tags a track's proposal writes to ones typed by hand. */
-  const editProposal = (id: string, metadata: TrackMetadata) => invoke('edit_library_proposal', { id, metadata });
   const cancel = () => invoke('cancel_library_task');
   /** Forgets what identifying found for these items. */
   const dismiss = (ids: string[]) => invoke('dismiss_library_items', { ids });
@@ -133,7 +130,6 @@ export const useLibraryStore = defineStore('library', () => {
     identify,
     apply,
     chooseMatch,
-    editProposal,
     cancel,
     dismiss,
     forTrack,

@@ -67,7 +67,7 @@ export interface Proposal {
   candidates: MatchCandidate[];
   /** Which candidate `metadata` comes from. */
   chosen: number | null;
-  /** Whether `metadata` comes from a catalogue; when not, it's the file's own tags, to correct. */
+  /** Whether `metadata` comes from a catalogue; when not, it's the file's own tags, kept as they are. */
   catalogue: boolean;
 }
 

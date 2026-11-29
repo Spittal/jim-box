@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { formatDuration } from '@/composables/useFormat';
 import { useLibraryStore } from '@/stores/library';
 import { useSettingsStore } from '@/stores/settings';
 import type { LibraryItem, MatchCandidate } from '@/types/library';
-import type { TrackMetadata } from '@/types/track';
 
 /**
  * What identifying found for one track: the tags and file name it should
  * have, set against the ones it has, to apply or dismiss. When it could be
  * one of several catalogue entries they're listed to choose between; when
- * no catalogue has it (a bootleg, an unreleased edit) its own tags can be
- * corrected by hand instead.
+ * no catalogue has it (a bootleg, an unreleased edit) it keeps the file's
+ * own tags.
  */
 const props = defineProps<{ item: LibraryItem }>();
 
@@ -75,82 +74,15 @@ function describe(c: MatchCandidate): string {
   return parts.filter(Boolean).join(' · ');
 }
 
-// --- Correcting the tags by hand ----------------------------------------------
-
-type Draft = Pick<TrackMetadata, 'title' | 'artist' | 'album' | 'albumArtist'> & {
-  trackNumber: string;
-  discNumber: string;
-  date: string;
-};
-const editing = ref(false);
-const draft = ref<Draft | null>(null);
-
-function startEditing() {
-  const meta = proposal.value?.metadata;
-  if (!meta) return;
-  draft.value = {
-    title: meta.title,
-    artist: meta.artist,
-    album: meta.album,
-    albumArtist: meta.albumArtist,
-    trackNumber: meta.trackNumber?.toString() ?? '',
-    discNumber: meta.discNumber?.toString() ?? '',
-    date: meta.date ?? '',
-  };
-  editing.value = true;
-}
-
-// A file no catalogue has is corrected by hand: the form is the card.
-watch(
-  () => [props.item.id, props.item.status, fromCatalogue.value] as const,
-  ([, status, catalogue]) => {
-    if (status === 'unmatched' && !catalogue && proposal.value) startEditing();
-    else editing.value = false;
-  },
-  { immediate: true },
-);
-
-function save() {
-  const meta = proposal.value?.metadata;
-  const d = draft.value;
-  if (!meta || !d) return;
-  const number = (s: string) => (s.trim() && Number.isFinite(+s) ? Math.trunc(+s) : null);
-  const edited: TrackMetadata = {
-    ...meta,
-    title: d.title.trim(),
-    artist: d.artist.trim(),
-    album: d.album.trim(),
-    albumArtist: d.albumArtist.trim(),
-    trackNumber: number(d.trackNumber),
-    discNumber: number(d.discNumber),
-    date: d.date.trim() || null,
-  };
-  return run(async () => {
-    await library.editProposal(props.item.id, edited);
-    editing.value = false;
-  });
-}
-
-const fields: [keyof Draft, string][] = [
-  ['title', 'Title'],
-  ['artist', 'Artist'],
-  ['album', 'Album'],
-  ['albumArtist', 'Album artist'],
-  ['trackNumber', 'Track'],
-  ['discNumber', 'Disc'],
-  ['date', 'Date'],
-];
-
 const buttonClass = 'rounded px-2 py-0.5 text-[11px] transition-colors disabled:opacity-50';
-const inputClass = 'w-full rounded border border-border bg-surface-0 px-1.5 py-0.5 text-[11px] outline-none focus:border-accent';
 </script>
 
 <template>
   <div class="flex flex-col gap-1.5 rounded border border-border bg-surface-1 p-2 text-[11px]">
     <!-- The tags to write: from a match, or typed by hand. -->
-    <template v-if="(item.status === 'matched' || item.status === 'applying') && !editing">
+    <template v-if="item.status === 'matched' || item.status === 'applying'">
       <div class="flex items-center gap-1.5">
-        <span class="section-label text-[10px]">{{ fromCatalogue ? 'Fix found' : 'Your tags' }}</span>
+        <span class="section-label text-[10px]">Fix found</span>
         <span
           v-if="fromCatalogue"
           class="rounded px-1.5 font-mono text-[10px] leading-4"
@@ -188,9 +120,6 @@ const inputClass = 'w-full rounded border border-border bg-surface-0 px-1.5 py-0
         >
           {{ item.status === 'applying' ? 'Applying…' : 'Apply' }}
         </button>
-        <button :class="buttonClass" class="bg-surface-2 hover:bg-surface-3" :disabled="busy" @click="startEditing">
-          Edit
-        </button>
         <button
           :class="buttonClass"
           class="bg-surface-2 hover:bg-surface-3"
@@ -203,48 +132,20 @@ const inputClass = 'w-full rounded border border-border bg-surface-0 px-1.5 py-0
       </div>
     </template>
 
-    <!-- No catalogue has it, or its tags are being corrected. -->
-    <template v-else-if="editing && draft">
-      <span class="section-label text-[10px]">{{ fromCatalogue ? 'Edit the tags' : 'Not in any catalogue' }}</span>
-      <p v-if="!fromCatalogue" class="text-text-muted">
-        Deezer and MusicBrainz don't have this one, as with most bootlegs and edits. These are the file's own tags:
-        correct them, then save and apply.
+    <!-- No catalogue has it: it keeps its own tags. -->
+    <template v-else-if="item.status === 'unmatched' && proposal && !fromCatalogue">
+      <span class="section-label text-[10px]">Not in any catalogue</span>
+      <p class="text-text-muted">
+        Deezer and MusicBrainz don't have this one, as with most bootlegs and edits, so it keeps the file's own tags.
       </p>
-      <form class="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-1" @submit.prevent="save">
-        <template v-for="[key, label] in fields" :key="key">
-          <label :for="`fix-${item.id}-${key}`" class="text-text-muted">{{ label }}</label>
-          <input :id="`fix-${item.id}-${key}`" v-model="draft[key]" :class="inputClass" spellcheck="false" />
-        </template>
-        <div class="col-span-2 mt-1 flex gap-1.5">
-          <button
-            type="submit"
-            :class="buttonClass"
-            class="bg-accent font-medium text-white hover:bg-accent-hover"
-            :disabled="busy || !draft.title.trim()"
-          >
-            Save
-          </button>
-          <button
-            v-if="item.status !== 'unmatched'"
-            type="button"
-            :class="buttonClass"
-            class="bg-surface-2 hover:bg-surface-3"
-            @click="editing = false"
-          >
-            Cancel
-          </button>
-          <button
-            v-else
-            type="button"
-            :class="buttonClass"
-            class="bg-surface-2 hover:bg-surface-3"
-            title="Leave the file as it is"
-            @click="run(() => library.dismiss([item.id]))"
-          >
-            Dismiss
-          </button>
-        </div>
-      </form>
+      <button
+        :class="buttonClass"
+        class="self-start bg-surface-2 hover:bg-surface-3"
+        title="Done with it"
+        @click="run(() => library.dismiss([item.id]))"
+      >
+        Dismiss
+      </button>
     </template>
 
     <!-- What else it might be: the identify step's choices. -->
@@ -281,7 +182,7 @@ const inputClass = 'w-full rounded border border-border bg-surface-0 px-1.5 py-0
         :class="buttonClass"
         class="self-start bg-surface-2 hover:bg-surface-3"
         :disabled="busy"
-        title="It's none of these, a bootleg or an edit, say: keep the file's own tags, to correct by hand"
+        title="It's none of these (a bootleg or an edit, say): keep the file's own tags"
         @click="choose(null)"
       >
         None of these

@@ -7,7 +7,7 @@ use crate::error::{AppError, AppResult};
 use crate::import::{self, ConsolidatePlan, LibrarySnapshot, LibraryStore, RelocateReport};
 use crate::jobs::JobStore;
 use crate::rekordbox::Collection;
-use crate::state::{Job, TrackMetadata};
+use crate::state::Job;
 
 /// The tracks being tidied and what identifying them found.
 #[tauri::command]
@@ -49,12 +49,6 @@ pub async fn musicbrainz_genres(
 #[tauri::command]
 pub async fn choose_library_match(app: AppHandle, id: Uuid, index: Option<usize>) -> AppResult<()> {
     import::choose_match(&app, id, index).await
-}
-
-/// Sets the tags a track's proposal writes to ones typed by hand.
-#[tauri::command]
-pub fn edit_library_proposal(app: AppHandle, id: Uuid, metadata: TrackMetadata) -> AppResult<()> {
-    import::edit_proposal(&app, id, metadata)
 }
 
 #[tauri::command]

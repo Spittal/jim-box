@@ -169,7 +169,7 @@ pub(super) fn read_item(root: &Path, track_id: String, path: PathBuf) -> Library
 
 /// Identifies a file on its own: from the download that produced it, or by
 /// its tags and name. A file no catalogue has gets a proposal of its own
-/// tags, to correct by hand.
+/// tags, which it keeps.
 async fn identify_one(app: &AppHandle, item: &LibraryItem, layout: Layout<'_>) -> AppResult<Option<Proposal>> {
     let sources = app.state::<Sources>();
 
@@ -246,7 +246,8 @@ async fn propose(
     }
 }
 
-/// A proposal of the file's own tags, for a file no catalogue has.
+/// A proposal of the file's own tags, for a file no catalogue has: it
+/// says what the file will keep, and isn't applied.
 fn own_proposal(item: &LibraryItem, layout: Layout<'_>) -> Proposal {
     let meta = own_metadata(item, layout);
     Proposal {
@@ -321,37 +322,6 @@ pub async fn choose_match(app: &AppHandle, item_id: Uuid, index: Option<usize>) 
     Ok(())
 }
 
-/// Replaces the tags a proposal would write with ones the user typed,
-/// ready to apply.
-pub fn edit_proposal(app: &AppHandle, item_id: Uuid, metadata: TrackMetadata) -> AppResult<()> {
-    let store = app.state::<LibraryStore>();
-    let item =
-        store.get(item_id).ok_or_else(|| AppError::Validation("That track is no longer being identified".into()))?;
-    let Some(mut proposal) = item.proposal else {
-        return Err(AppError::Validation("Identify the track first".into()));
-    };
-    if item.status == ItemStatus::Applying {
-        return Err(AppError::Validation("It's being applied".into()));
-    }
-    if metadata.title.trim().is_empty() {
-        return Err(AppError::Validation("A track needs a title".into()));
-    }
-    let settings = app.state::<SettingsState>().snapshot();
-    let layout = Layout { settings: &settings };
-    let mut metadata = metadata;
-    if metadata.album_artist.trim().is_empty() {
-        metadata.album_artist = metadata.artist.clone();
-    }
-    proposal.target_path = layout.target(&item.path, &metadata);
-    proposal.metadata = metadata;
-    store.update_item(app, item_id, |i| {
-        i.proposal = Some(proposal);
-        i.status = ItemStatus::Matched;
-        i.error = None;
-    });
-    Ok(())
-}
-
 fn album_proposal(candidate: &AlbumCandidate) -> AlbumProposal {
     let summary = &candidate.release.summary;
     AlbumProposal {
@@ -403,7 +373,7 @@ fn same_tags(tags: &ExistingTags, meta: &TrackMetadata) -> bool {
 /// Records an identification result on a library item.
 fn finish_item(app: &AppHandle, item: &LibraryItem, result: AppResult<Option<Proposal>>) {
     let (proposal, status, error) = match result {
-        // No catalogue has it: its own tags are offered, to correct by hand.
+        // No catalogue has it: it keeps its own tags.
         Ok(Some(p)) if !p.catalogue => (Some(p), ItemStatus::Unmatched, None),
         // Files already where they belong, with MusicBrainz tags or with
         // exactly the tags the match would write (matches MusicBrainz

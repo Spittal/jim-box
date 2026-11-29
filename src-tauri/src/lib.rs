@@ -146,7 +146,6 @@ pub fn run() {
             commands::library::redownload_track,
             commands::library::identify_download,
             commands::library::choose_library_match,
-            commands::library::edit_library_proposal,
             commands::library::apply_library_matches,
             commands::library::cancel_library_task,
             commands::library::dismiss_library_items,

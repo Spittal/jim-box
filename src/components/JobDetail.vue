@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
-import CoverArt from '@/components/CoverArt.vue';
+import JobCover from '@/components/JobCover.vue';
 import ProgressBar from '@/components/ProgressBar.vue';
 import CandidateTable from '@/components/CandidateTable.vue';
 import YoutubeMatchTable from '@/components/YoutubeMatchTable.vue';
@@ -115,7 +115,7 @@ async function remove() {
   <div class="flex flex-col gap-5 px-5 pb-5">
     <!-- Header -->
     <div class="flex gap-4">
-      <CoverArt :src="job.request.coverXlUrl ?? job.request.coverUrl" class="size-20" />
+      <JobCover :job="job" large class="size-20" />
       <div class="min-w-0 flex-1">
         <h2 class="truncate text-base font-semibold">{{ meta?.title ?? job.request.title }}</h2>
         <div class="truncate text-sm text-text-secondary">{{ meta?.artist ?? job.request.artist }}</div>
@@ -245,22 +245,20 @@ async function remove() {
       </p>
       <p v-else-if="identification.verdict === 'ambiguous'" class="text-xs text-text-muted">
         It could be one of {{ identification.candidates.length }} catalogue
-        {{ identification.candidates.length === 1 ? 'track' : 'tracks' }}, so it was tagged from the file itself.
+        {{ identification.candidates.length === 1 ? 'track' : 'tracks' }}, so it kept the file's own tags.
         Choose which it is, or none of them.
       </p>
       <p v-else class="text-xs text-text-muted">
-        Not in Deezer or MusicBrainz (as with most bootlegs and edits), so it was tagged from the file itself.
+        Not in Deezer or MusicBrainz (as with most bootlegs and edits), so it keeps the file's own tags.
       </p>
       <button
-        v-if="job.status === 'completed' && !matchedAs"
+        v-if="job.status === 'completed' && identification.verdict === 'ambiguous'"
         class="self-start rounded bg-surface-2 px-3 py-1 text-xs transition-colors hover:bg-surface-3 disabled:opacity-50"
         :disabled="identifyBusy"
-        :title="identification.verdict === 'ambiguous'
-          ? 'Show its possible matches beside the collection, to choose one'
-          : 'Show its tags beside the collection, to correct them'"
+        title="Show its possible matches beside the collection, to choose one"
         @click="chooseMatch"
       >
-        {{ identification.verdict === 'ambiguous' ? 'Choose its match' : 'Correct its tags' }}
+        Choose its match
       </button>
     </div>
 

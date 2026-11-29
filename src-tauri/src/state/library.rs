@@ -160,7 +160,7 @@ pub struct Proposal {
     #[serde(default)]
     pub chosen: Option<usize>,
     /// Whether `metadata` comes from a catalogue. When not, it's the
-    /// file's own tags, for the user to correct.
+    /// file's own tags, kept as they are.
     #[serde(default)]
     pub catalogue: bool,
 }
