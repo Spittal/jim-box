@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.13.1
+
+### Fixed
+
+- Downloads found on Soulseek or YouTube Music show their artwork in the Downloads window: the file's own once it's downloaded, which is also where a match's artwork is written. Before, they showed none.
+
+### Changed
+
+- A track no catalogue has keeps its file's own tags, and the Fix card just says it isn't in any catalogue. The form for correcting its tags there, and the button for it on its download's page, are gone: edit them in the sidebar like any other track's.
+
 ## 1.13.0
 
 ### New
