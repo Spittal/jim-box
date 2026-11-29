@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.13.0
+
+### New
+
+- **Search Soulseek directly.** The search box now looks on Soulseek rather than Deezer and MusicBrainz, so bootlegs, edits, VIPs and anything else no catalogue has can be found. Results come in as peers answer, one line per track, with its best copy's quality, its length and how many peers share it. Copies of the same track are grouped, and an original and its bootleg stay apart. ▸ shows every copy, to download a particular one; if it fails, the others are tried.
+- **YouTube Music in the same search.** Toggle Soulseek and YouTube Music in the results' header to search either or both. Your choice is kept. When Soulseek finds nothing there's a link to search YouTube Music too.
+- **Identified after downloading.** What you download is what you picked. While it downloads it's matched to Deezer or MusicBrainz: a sure match tags it, and otherwise it keeps its own tags, including any key, tempo and artwork it came with. When it could be one of several catalogue tracks, its download says so, and **Choose its match** shows them to pick from, or **None of these**. A track no catalogue has can have its tags corrected by hand.
+- **Choose between matches when identifying.** Identifying a collection track lists the other catalogue tracks it could be, to use instead, and a track nothing matched shows its own tags to correct and apply.
+
+### Changed
+
+- When nobody answers a search, it says that Soulseek peers ignore searches naming some major-label artists, and to try the album and title instead.
+- Fetching a playlist's tracks and upgrading to lossless no longer take a bootleg, VIP, dub, flip, rework or mashup for the original.
+- Deezer's 30-second previews are no longer in the search results, as Soulseek's files can't be played before they're downloaded. Playlist tracks still have them.
+
+### Fixed
+
+- YouTube Music downloads work on Windows again. When yt-dlp can't read the browser's cookies (Chrome, Edge, Brave and Vivaldi encrypt them so only they can), the download goes ahead signed out at 128 kbps, and its page says why. Windows offers only Firefox to sign in with.
+
 ## 1.12.0
 
 ### New
